@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/stylist_train.jsonl
+data/stylist_eval.jsonl
+data/stylist_sft_v2.jsonl
+data/stylist_dpo_v2.jsonl
+data/bge_m3_embeddings.npy
+eval/reports/gemini_baseline_*.json
+data/stylist_sft_merged.jsonl
+data/*.db-shm
+data/*.db-wal
+training/artifacts/
+*.tar.gz
