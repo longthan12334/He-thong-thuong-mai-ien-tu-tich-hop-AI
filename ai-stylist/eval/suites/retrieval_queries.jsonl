@@ -1,0 +1,200 @@
+{"id": "ret_001", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_002", "query": "áo sơ mi đi làm thanh lịch dưới 35 triệu", "categoryId": 2, "color": null, "maxPrice": 35000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_003", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_004", "query": "giày sneaker trắng dạo phố dưới 35 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 35000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_005", "query": "giày boot da màu đen dưới 20 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["boot"]}
+{"id": "ret_006", "query": "túi xách da công sở đeo chéo dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_007", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_008", "query": "kính mát gọng đen sang trọng dưới 35 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_009", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_010", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_011", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_012", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_013", "query": "áo khoác mùa đông giữ ấm màu đen dưới 10 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_014", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_015", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_016", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_017", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_018", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_019", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_020", "query": "khuyên tai ngọc trai dự tiệc", "categoryId": 6, "color": null, "maxPrice": null, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_021", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_022", "query": "áo sơ mi đi làm thanh lịch", "categoryId": 2, "color": null, "maxPrice": null, "expectedKeywords": ["shirt"]}
+{"id": "ret_023", "query": "áo khoác mùa đông giữ ấm màu đen dưới 35 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_024", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_025", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_026", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_027", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_028", "query": "kính mát gọng đen sang trọng dưới 10 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_029", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_030", "query": "khuyên tai ngọc trai dự tiệc", "categoryId": 6, "color": null, "maxPrice": null, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_031", "query": "quần âu công sở màu xám", "categoryId": 2, "color": "Xám", "maxPrice": null, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_032", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_033", "query": "áo khoác mùa đông giữ ấm màu đen dưới 20 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_034", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_035", "query": "giày boot da màu đen dưới 20 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["boot"]}
+{"id": "ret_036", "query": "túi xách da công sở đeo chéo dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_037", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_038", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_039", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_040", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_041", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_042", "query": "áo sơ mi đi làm thanh lịch dưới 35 triệu", "categoryId": 2, "color": null, "maxPrice": 35000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_043", "query": "áo khoác mùa đông giữ ấm màu đen dưới 10 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_044", "query": "giày sneaker trắng dạo phố dưới 10 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 10000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_045", "query": "giày boot da màu đen", "categoryId": 1, "color": "Đen", "maxPrice": null, "expectedKeywords": ["boot"]}
+{"id": "ret_046", "query": "túi xách da công sở đeo chéo dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_047", "query": "túi clutch cầm tay đi tiệc dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_048", "query": "kính mát gọng đen sang trọng dưới 10 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_049", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_050", "query": "khuyên tai ngọc trai dự tiệc dưới 20 triệu", "categoryId": 6, "color": null, "maxPrice": 20000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_051", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_052", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_053", "query": "áo khoác mùa đông giữ ấm màu đen dưới 35 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_054", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_055", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_056", "query": "túi xách da công sở đeo chéo dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_057", "query": "túi clutch cầm tay đi tiệc", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_058", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_059", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_060", "query": "khuyên tai ngọc trai dự tiệc", "categoryId": 6, "color": null, "maxPrice": null, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_061", "query": "quần âu công sở màu xám dưới 35 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 35000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_062", "query": "áo sơ mi đi làm thanh lịch dưới 10 triệu", "categoryId": 2, "color": null, "maxPrice": 10000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_063", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_064", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_065", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_066", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_067", "query": "túi clutch cầm tay đi tiệc dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_068", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_069", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_070", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_071", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_072", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_073", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_074", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_075", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_076", "query": "túi xách da công sở đeo chéo dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_077", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_078", "query": "kính mát gọng đen sang trọng dưới 35 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_079", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_080", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_081", "query": "quần âu công sở màu xám dưới 35 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 35000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_082", "query": "áo sơ mi đi làm thanh lịch dưới 35 triệu", "categoryId": 2, "color": null, "maxPrice": 35000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_083", "query": "áo khoác mùa đông giữ ấm màu đen dưới 35 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_084", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_085", "query": "giày boot da màu đen", "categoryId": 1, "color": "Đen", "maxPrice": null, "expectedKeywords": ["boot"]}
+{"id": "ret_086", "query": "túi xách da công sở đeo chéo dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_087", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_088", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_089", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_090", "query": "khuyên tai ngọc trai dự tiệc dưới 20 triệu", "categoryId": 6, "color": null, "maxPrice": 20000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_091", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_092", "query": "áo sơ mi đi làm thanh lịch", "categoryId": 2, "color": null, "maxPrice": null, "expectedKeywords": ["shirt"]}
+{"id": "ret_093", "query": "áo khoác mùa đông giữ ấm màu đen dưới 35 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_094", "query": "giày sneaker trắng dạo phố dưới 35 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 35000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_095", "query": "giày boot da màu đen dưới 20 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["boot"]}
+{"id": "ret_096", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_097", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_098", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_099", "query": "thắt lưng da nam cổ điển dưới 20 triệu", "categoryId": 5, "color": null, "maxPrice": 20000000, "expectedKeywords": ["belt"]}
+{"id": "ret_100", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_101", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_102", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_103", "query": "áo khoác mùa đông giữ ấm màu đen dưới 20 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_104", "query": "giày sneaker trắng dạo phố dưới 35 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 35000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_105", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_106", "query": "túi xách da công sở đeo chéo dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_107", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_108", "query": "kính mát gọng đen sang trọng dưới 35 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_109", "query": "thắt lưng da nam cổ điển dưới 35 triệu", "categoryId": 5, "color": null, "maxPrice": 35000000, "expectedKeywords": ["belt"]}
+{"id": "ret_110", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_111", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_112", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_113", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_114", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_115", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_116", "query": "túi xách da công sở đeo chéo dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_117", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_118", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_119", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_120", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_121", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_122", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_123", "query": "áo khoác mùa đông giữ ấm màu đen dưới 20 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_124", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_125", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_126", "query": "túi xách da công sở đeo chéo dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_127", "query": "túi clutch cầm tay đi tiệc dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_128", "query": "kính mát gọng đen sang trọng dưới 10 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_129", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_130", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_131", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_132", "query": "áo sơ mi đi làm thanh lịch dưới 10 triệu", "categoryId": 2, "color": null, "maxPrice": 10000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_133", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_134", "query": "giày sneaker trắng dạo phố dưới 10 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 10000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_135", "query": "giày boot da màu đen", "categoryId": 1, "color": "Đen", "maxPrice": null, "expectedKeywords": ["boot"]}
+{"id": "ret_136", "query": "túi xách da công sở đeo chéo dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_137", "query": "túi clutch cầm tay đi tiệc dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_138", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_139", "query": "thắt lưng da nam cổ điển dưới 35 triệu", "categoryId": 5, "color": null, "maxPrice": 35000000, "expectedKeywords": ["belt"]}
+{"id": "ret_140", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_141", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_142", "query": "áo sơ mi đi làm thanh lịch dưới 35 triệu", "categoryId": 2, "color": null, "maxPrice": 35000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_143", "query": "áo khoác mùa đông giữ ấm màu đen dưới 10 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_144", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_145", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_146", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_147", "query": "túi clutch cầm tay đi tiệc", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_148", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_149", "query": "thắt lưng da nam cổ điển dưới 10 triệu", "categoryId": 5, "color": null, "maxPrice": 10000000, "expectedKeywords": ["belt"]}
+{"id": "ret_150", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_151", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_152", "query": "áo sơ mi đi làm thanh lịch dưới 35 triệu", "categoryId": 2, "color": null, "maxPrice": 35000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_153", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_154", "query": "giày sneaker trắng dạo phố dưới 10 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 10000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_155", "query": "giày boot da màu đen", "categoryId": 1, "color": "Đen", "maxPrice": null, "expectedKeywords": ["boot"]}
+{"id": "ret_156", "query": "túi xách da công sở đeo chéo dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_157", "query": "túi clutch cầm tay đi tiệc dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_158", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_159", "query": "thắt lưng da nam cổ điển dưới 35 triệu", "categoryId": 5, "color": null, "maxPrice": 35000000, "expectedKeywords": ["belt"]}
+{"id": "ret_160", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_161", "query": "quần âu công sở màu xám dưới 20 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 20000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_162", "query": "áo sơ mi đi làm thanh lịch", "categoryId": 2, "color": null, "maxPrice": null, "expectedKeywords": ["shirt"]}
+{"id": "ret_163", "query": "áo khoác mùa đông giữ ấm màu đen dưới 20 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_164", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_165", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_166", "query": "túi xách da công sở đeo chéo dưới 35 triệu", "categoryId": 3, "color": null, "maxPrice": 35000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_167", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_168", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_169", "query": "thắt lưng da nam cổ điển dưới 20 triệu", "categoryId": 5, "color": null, "maxPrice": 20000000, "expectedKeywords": ["belt"]}
+{"id": "ret_170", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_171", "query": "quần âu công sở màu xám dưới 35 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 35000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_172", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_173", "query": "áo khoác mùa đông giữ ấm màu đen", "categoryId": 2, "color": "Đen", "maxPrice": null, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_174", "query": "giày sneaker trắng dạo phố dưới 35 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 35000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_175", "query": "giày boot da màu đen dưới 10 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["boot"]}
+{"id": "ret_176", "query": "túi xách da công sở đeo chéo", "categoryId": 3, "color": null, "maxPrice": null, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_177", "query": "túi clutch cầm tay đi tiệc dưới 20 triệu", "categoryId": 3, "color": null, "maxPrice": 20000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_178", "query": "kính mát gọng đen sang trọng dưới 20 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_179", "query": "thắt lưng da nam cổ điển dưới 35 triệu", "categoryId": 5, "color": null, "maxPrice": 35000000, "expectedKeywords": ["belt"]}
+{"id": "ret_180", "query": "khuyên tai ngọc trai dự tiệc dưới 35 triệu", "categoryId": 6, "color": null, "maxPrice": 35000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_181", "query": "quần âu công sở màu xám", "categoryId": 2, "color": "Xám", "maxPrice": null, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_182", "query": "áo sơ mi đi làm thanh lịch dưới 10 triệu", "categoryId": 2, "color": null, "maxPrice": 10000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_183", "query": "áo khoác mùa đông giữ ấm màu đen dưới 35 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_184", "query": "giày sneaker trắng dạo phố dưới 20 triệu", "categoryId": 1, "color": "Trắng", "maxPrice": 20000000, "expectedKeywords": ["sneaker"]}
+{"id": "ret_185", "query": "giày boot da màu đen dưới 35 triệu", "categoryId": 1, "color": "Đen", "maxPrice": 35000000, "expectedKeywords": ["boot"]}
+{"id": "ret_186", "query": "túi xách da công sở đeo chéo dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_187", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_188", "query": "kính mát gọng đen sang trọng", "categoryId": 4, "color": "Đen", "maxPrice": null, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_189", "query": "thắt lưng da nam cổ điển", "categoryId": 5, "color": null, "maxPrice": null, "expectedKeywords": ["belt"]}
+{"id": "ret_190", "query": "khuyên tai ngọc trai dự tiệc dưới 10 triệu", "categoryId": 6, "color": null, "maxPrice": 10000000, "expectedKeywords": ["earring", "pearl"]}
+{"id": "ret_191", "query": "quần âu công sở màu xám dưới 10 triệu", "categoryId": 2, "color": "Xám", "maxPrice": 10000000, "expectedKeywords": ["trouser", "pant"]}
+{"id": "ret_192", "query": "áo sơ mi đi làm thanh lịch dưới 20 triệu", "categoryId": 2, "color": null, "maxPrice": 20000000, "expectedKeywords": ["shirt"]}
+{"id": "ret_193", "query": "áo khoác mùa đông giữ ấm màu đen dưới 20 triệu", "categoryId": 2, "color": "Đen", "maxPrice": 20000000, "expectedKeywords": ["jacket", "coat", "down"]}
+{"id": "ret_194", "query": "giày sneaker trắng dạo phố", "categoryId": 1, "color": "Trắng", "maxPrice": null, "expectedKeywords": ["sneaker"]}
+{"id": "ret_195", "query": "giày boot da màu đen", "categoryId": 1, "color": "Đen", "maxPrice": null, "expectedKeywords": ["boot"]}
+{"id": "ret_196", "query": "túi xách da công sở đeo chéo dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["bag", "messenger", "tote"]}
+{"id": "ret_197", "query": "túi clutch cầm tay đi tiệc dưới 10 triệu", "categoryId": 3, "color": null, "maxPrice": 10000000, "expectedKeywords": ["clutch", "mini", "tote"]}
+{"id": "ret_198", "query": "kính mát gọng đen sang trọng dưới 10 triệu", "categoryId": 4, "color": "Đen", "maxPrice": 10000000, "expectedKeywords": ["sunglasses", "glasses"]}
+{"id": "ret_199", "query": "thắt lưng da nam cổ điển dưới 20 triệu", "categoryId": 5, "color": null, "maxPrice": 20000000, "expectedKeywords": ["belt"]}
+{"id": "ret_200", "query": "khuyên tai ngọc trai dự tiệc dưới 20 triệu", "categoryId": 6, "color": null, "maxPrice": 20000000, "expectedKeywords": ["earring", "pearl"]}
