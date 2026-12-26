@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Product } from '@/types';
-import { aiService } from '@/services/ai.service';
+import { aiService, type AIRecommendedProduct } from '@/services/ai.service';
 import { formatVND } from '@/lib/utils';
 import { FALLBACK_IMAGE } from '@/lib/constants';
 import { extractBrand } from '@/lib/customer';
@@ -23,11 +23,13 @@ const QUICK_PROMPTS = [
 /**
  * Trợ lý phối đồ AI (AI Fashion Stylist) trên trang chi tiết sản phẩm.
  * - Gọi API Backend /api/ai/recommend với ngữ cảnh sản phẩm đang xem + mục đích khách nhập
- * - "Hoàn thiện set đồ": chọn món bổ trợ ở các danh mục KHÁC, ưu tiên cùng thương hiệu & tầm giá
+ * - Ưu tiên hiển thị danh sách sản phẩm thật trong kho do Gemini chọn theo câu trả lời;
+ *   khi khách chưa hỏi AI thì hiển thị gợi ý mặc định "Hoàn thiện set đồ".
  */
 export const AIStylistPanel: React.FC<AIStylistPanelProps> = ({ product, catalog }) => {
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState('');
+  const [aiProducts, setAiProducts] = useState<AIRecommendedProduct[]>([]);
   const [isFallback, setIsFallback] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [askedFor, setAskedFor] = useState('');
@@ -45,6 +47,7 @@ export const AIStylistPanel: React.FC<AIStylistPanelProps> = ({ product, catalog
       if (pending.current !== controller || controller.signal.aborted) return;
       setAnswer(res.text);
       setIsFallback(res.isFallback);
+      setAiProducts(res.recommendedProducts);
     } finally {
       if (pending.current === controller && !controller.signal.aborted) {
         pending.current = null;
@@ -56,6 +59,7 @@ export const AIStylistPanel: React.FC<AIStylistPanelProps> = ({ product, catalog
   // Đổi sản phẩm sẽ xóa tư vấn cũ; chỉ gửi khi khách chủ động yêu cầu.
   useEffect(() => {
     setAnswer('');
+    setAiProducts([]);
     setQuery('');
     setAskedFor('');
     setIsFallback(false);
@@ -92,7 +96,16 @@ export const AIStylistPanel: React.FC<AIStylistPanelProps> = ({ product, catalog
     return picks;
   }, [catalog, product]);
 
-  const lookTotal = completeTheLook.reduce((s, p) => s + p.basePrice, product.basePrice);
+  const hasAiPickedProducts = aiProducts.length > 0;
+  const displayedLook: Array<{
+    id: number;
+    name: string;
+    basePrice: number;
+    imageUrl: string;
+    categoryName?: string | null;
+  }> = hasAiPickedProducts ? aiProducts : completeTheLook;
+
+  const lookTotal = displayedLook.reduce((s, p) => s + p.basePrice, product.basePrice);
 
   return (
     <section className="customer-ai-panel" aria-labelledby="ai-stylist-title">
@@ -165,16 +178,32 @@ export const AIStylistPanel: React.FC<AIStylistPanelProps> = ({ product, catalog
         )}
       </div>
 
-      {completeTheLook.length > 0 && (
+      {displayedLook.length > 0 && (
         <div className="customer-look">
           <div className="customer-look-header">
-            <h3>Hoàn thiện set đồ</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h3>{hasAiPickedProducts ? 'Sản phẩm gợi ý cho dịp mặc này' : 'Hoàn thiện set đồ'}</h3>
+              {hasAiPickedProducts && !isFallback && (
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(79, 70, 229, 0.1)',
+                    color: '#4f46e5',
+                  }}
+                >
+                  ✦ Gemini chọn từ kho
+                </span>
+              )}
+            </div>
             <span>
               Trọn bộ ước tính: <strong>{formatVND(lookTotal)}</strong>
             </span>
           </div>
           <div className="customer-look-grid">
-            {completeTheLook.map((p) => (
+            {displayedLook.map((p) => (
               <Link key={p.id} href={`/product-detail/${p.id}`} className="customer-look-item">
                 <img
                   src={p.imageUrl || FALLBACK_IMAGE}
