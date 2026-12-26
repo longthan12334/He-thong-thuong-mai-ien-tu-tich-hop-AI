@@ -116,4 +116,18 @@ public class GeneratedProductDescriptionResponseDto
     public string MetaDescription { get; set; } = string.Empty;
 }
 
-public record OutfitRecommendationResponseDto(string Recommendation, bool IsFallback);
+public record OutfitRecommendedProductDto(
+    int Id,
+    string Name,
+    decimal BasePrice,
+    string ImageUrl,
+    int CategoryId,
+    string? CategoryName,
+    string? CollectionName
+);
+
+public record OutfitRecommendationResponseDto(
+    string Recommendation,
+    bool IsFallback,
+    IReadOnlyList<OutfitRecommendedProductDto>? RecommendedProducts = null
+);
