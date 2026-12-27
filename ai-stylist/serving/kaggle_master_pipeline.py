@@ -1,0 +1,156 @@
+"""
+Orchestrator 1 lệnh chạy trên Kaggle 2x T4 (lấy cảm hứng từ `dev/ducmanh-conti/kaggle/run_kaggle.py`).
+
+Các chế độ:
+  1. `build-bge` : Mã hóa 4.200 sản phẩm bằng BAAI/bge-m3 (~15 giây trên T4).
+  2. `distill`   : Bật vLLM Qwen2.5-32B-Instruct-AWQ (TP=2), đợi sẵn sàng, chạy teacher_distill.py,
+                   rồi tắt vLLM giải phóng sạch 32GB VRAM.
+  3. `train`     : Chạy train_14b_t4x2.py (SFT rsLoRA+NEFTune -> DPO/RPO, đã vá lỗi T4).
+  4. `serve`     : Bật vLLM Qwen2.5-14B-Instruct-AWQ + LoRA stylist + --api-key + Cloudflare Tunnel.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+
+def wait_for_vllm(url: str = "http://localhost:8000/health", timeout_s: int = 360) -> None:
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                if resp.status == 200:
+                    print("vLLM is READY!", flush=True)
+                    return
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        time.sleep(5)
+    raise TimeoutError(f"vLLM did not become ready within {timeout_s}s.")
+
+
+def cmd_build_bge() -> None:
+    subprocess.run([sys.executable, str(ROOT_DIR / "retrieval" / "dense_bge_m3.py"), "--build"], check=True)
+
+
+def cmd_distill(target: int, workers: int = 8, port: int = 8000) -> None:
+    vllm_cmd = [
+        sys.executable, "-m", "vllm.entrypoints.openai.api_server",
+        "--model", "Qwen/Qwen2.5-32B-Instruct-AWQ",
+        "--quantization", "awq",
+        "--dtype", "float16",
+        "--tensor-parallel-size", "2",
+        "--max-model-len", "4096",
+        "--gpu-memory-utilization", "0.88",
+        "--enable-prefix-caching",
+        "--port", str(port),
+    ]
+    print("Starting Teacher vLLM (Qwen2.5-32B-Instruct-AWQ on 2x T4)...", flush=True)
+    proc = subprocess.Popen(vllm_cmd)
+    try:
+        wait_for_vllm(f"http://localhost:{port}/health")
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT_DIR / "data_engine" / "teacher_distill.py"),
+                "--base-url", f"http://localhost:{port}/v1",
+                "--model", "Qwen/Qwen2.5-32B-Instruct-AWQ",
+                "--target", str(target),
+                "--workers", str(workers),
+            ],
+            check=True,
+        )
+    finally:
+        print("Shutting down Teacher vLLM to free 32GB VRAM...", flush=True)
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def cmd_train(stage: str, sft_path: str, dpo_path: str, out_dir: str, resume: str) -> None:
+    cmd = [
+        sys.executable,
+        str(ROOT_DIR / "training" / "train_14b_t4x2.py"),
+        "--stage", stage,
+        "--sft", sft_path,
+        "--dpo", dpo_path,
+        "--out", out_dir,
+    ]
+    if resume:
+        cmd.extend(["--resume", resume])
+    subprocess.run(cmd, check=True)
+
+
+def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
+    api_key = os.getenv("STYLIST_LLM_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Bắt buộc đặt biến môi trường STYLIST_LLM_API_KEY (từ Kaggle Secrets) trước khi mở Cloudflare Tunnel!")
+
+    vllm_cmd = [
+        sys.executable, "-m", "vllm.entrypoints.openai.api_server",
+        "--model", "Qwen/Qwen2.5-14B-Instruct-AWQ",
+        "--quantization", "awq",
+        "--dtype", "float16",
+        "--tensor-parallel-size", "2",
+        "--max-model-len", "8192",
+        "--enable-prefix-caching",
+        "--enable-auto-tool-choice",
+        "--tool-call-parser", "hermes",
+        "--enable-lora",
+        "--lora-modules", f"qwen2.5-14b-stylist={adapter_dir}",
+        "--api-key", api_key,
+        "--port", str(port),
+    ]
+    print("Starting Serving vLLM (Qwen2.5-14B-Instruct-AWQ + LoRA)...", flush=True)
+    proc = subprocess.Popen(vllm_cmd)
+    try:
+        wait_for_vllm(f"http://localhost:{port}/health")
+        print("Opening Cloudflare Tunnel...", flush=True)
+        subprocess.run(["cloudflared", "tunnel", "--url", f"http://localhost:{port}"], check=True)
+    finally:
+        proc.terminate()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Kaggle 2x T4 Master Pipeline cho Aethelgard AI Stylist")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("build-bge", help="Build BAAI/bge-m3 dense index")
+
+    p_distill = sub.add_parser("distill", help="Chưng cất SFT + DPO từ Qwen2.5-32B-AWQ")
+    p_distill.add_argument("--target", type=int, default=2500)
+    p_distill.add_argument("--workers", type=int, default=8)
+
+    p_train = sub.add_parser("train", help="Train Qwen2.5-14B SFT -> DPO")
+    p_train.add_argument("--stage", choices=["sft", "dpo", "both"], default="both")
+    p_train.add_argument("--sft", default=str(ROOT_DIR / "data" / "stylist_sft_distilled.jsonl"))
+    p_train.add_argument("--dpo", default=str(ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl"))
+    p_train.add_argument("--out", default="/kaggle/working/aethelgard_stylist_v1")
+    p_train.add_argument("--resume", default="")
+
+    p_serve = sub.add_parser("serve", help="Bật vLLM 14B AWQ + LoRA + Cloudflare Tunnel")
+    p_serve.add_argument("--adapter", default="/kaggle/working/aethelgard_stylist_v1/stage2_dpo_lora")
+
+    args = parser.parse_args()
+    if args.cmd == "build-bge":
+        cmd_build_bge()
+    elif args.cmd == "distill":
+        cmd_distill(target=args.target, workers=args.workers)
+    elif args.cmd == "train":
+        cmd_train(args.stage, args.sft, args.dpo, args.out, args.resume)
+    elif args.cmd == "serve":
+        cmd_serve(args.adapter)
+
+
+if __name__ == "__main__":
+    main()
