@@ -25,11 +25,14 @@ import hashlib
 import inspect
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR / "serving") not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / "serving"))
 BASE_MODEL_ID = os.getenv("BASE_MODEL", "Qwen/Qwen2.5-14B-Instruct")
 SERVE_AWQ_MODEL_ID = os.getenv("SERVE_AWQ_MODEL", "Qwen/Qwen2.5-14B-Instruct-AWQ")
 
@@ -48,7 +51,7 @@ class TrainSpec:
     use_rslora: bool = True
     neftune_noise_alpha: float = 5.0
     sft_lr: float = 1e-4
-    sft_epochs: int = 2
+    sft_epochs: int = 1
     dpo_lr: float = 2e-5
     dpo_beta: float = 0.1
     rpo_alpha: float = 0.1
@@ -318,8 +321,28 @@ def run_training_kaggle(
     out_dir: Path,
     stage: str = "both",
     resume_adapter: Path | None = None,
+    manifest: dict[str, Any] | None = None,
 ) -> None:
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+    from upload_github_release import DEFAULT_REPO, backup_paths, get_gh_token, verify_token
+
+    gh_token = get_gh_token()
+    gh_repo = os.getenv("GH_REPO", DEFAULT_REPO).strip()
+    if gh_token:
+        verify_token(gh_repo, gh_token)
+        data_files = [
+            ROOT_DIR / "data" / "stylist_sft_distilled.jsonl",
+            ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl",
+            ROOT_DIR / "data" / "bge_m3_embeddings.npy",
+            ROOT_DIR / "data" / "bge_m3_meta.json",
+            ROOT_DIR / "data" / "catalog_enriched.jsonl",
+        ]
+        if any(p.exists() for p in data_files):
+            try:
+                backup_paths(data_files, "distilled_and_bge.tar.gz", repo=gh_repo, exclude_checkpoints=True)
+            except Exception as exc:
+                print(f"[Backup][WARN] Không backup được dữ liệu đầu vào: {exc}", flush=True)
 
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
@@ -450,6 +473,11 @@ def run_training_kaggle(
         sft_trainer.train()
         sft_trainer.save_model(str(sft_out))
         tokenizer.save_pretrained(str(sft_out))
+        if gh_token:
+            try:
+                backup_paths([sft_out], "stage1_sft_lora.tar.gz", repo=gh_repo, exclude_checkpoints=True)
+            except Exception as exc:
+                print(f"[Backup][WARN] Backup Stage 1 SFT thất bại (vẫn tiếp tục DPO): {exc}", flush=True)
         if hasattr(sft_trainer, "_deactivate_neftune"):
             try:
                 sft_trainer._deactivate_neftune(model)
@@ -547,6 +575,20 @@ def run_training_kaggle(
                 pass
         dpo_trainer.save_model(str(dpo_out))
         tokenizer.save_pretrained(str(dpo_out))
+        if manifest is not None:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "weights_manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        if gh_token:
+            try:
+                to_upload = [dpo_out]
+                mf = out_dir / "weights_manifest.json"
+                if mf.exists():
+                    to_upload.append(mf)
+                backup_paths(to_upload, "stage2_dpo_lora.tar.gz", repo=gh_repo, exclude_checkpoints=True)
+            except Exception as exc:
+                print(f"[Backup][WARN] Backup Stage 2 DPO thất bại: {exc}", flush=True)
 
 
 def print_serve_commands(adapter_dir: Path) -> None:
@@ -571,11 +613,13 @@ def main() -> None:
     parser.add_argument("--dpo", default=str(ROOT_DIR / "data" / "stylist_dpo_v2.jsonl"))
     parser.add_argument("--out", default=str(ROOT_DIR / "training" / "artifacts"))
     parser.add_argument("--stage", choices=["sft", "dpo", "both"], default="both")
+    parser.add_argument("--sft-epochs", type=int, default=1, help="Số epoch SFT (mặc định 1 cho Kaggle 12h)")
+    parser.add_argument("--dpo-epochs", type=int, default=1, help="Số epoch DPO (mặc định 1)")
     parser.add_argument("--resume", default="", help="Đường dẫn adapter vòng trước để train tiếp")
     parser.add_argument("--dry-run", action="store_true", help="Kiểm tra dữ liệu & cấu hình ở local không cần GPU")
     args = parser.parse_args()
 
-    spec = TrainSpec()
+    spec = TrainSpec(sft_epochs=args.sft_epochs, dpo_epochs=args.dpo_epochs)
     sft_path = Path(args.sft)
     dpo_path = Path(args.dpo)
     out_dir = Path(args.out)
@@ -596,6 +640,7 @@ def main() -> None:
         out_dir,
         stage=args.stage,
         resume_adapter=Path(args.resume) if args.resume else None,
+        manifest=manifest,
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "weights_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

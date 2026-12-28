@@ -51,12 +51,15 @@ case "$MODE" in
         if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
         if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
         if [ -n "${RESUME_ADAPTER:-}" ]; then set -- "$@" --resume "$RESUME_ADAPTER"; fi
+        if [ -n "${SFT_EPOCHS:-}" ]; then set -- "$@" --sft-epochs "$SFT_EPOCHS"; fi
+        if [ -n "${DPO_EPOCHS:-}" ]; then set -- "$@" --dpo-epochs "$DPO_EPOCHS"; fi
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
         ;;
     dpo)
         set -- train --stage dpo --resume "${RESUME_ADAPTER:-$OUT_DIR/stage1_sft_lora}" --out "$OUT_DIR"
         if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
         if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
+        if [ -n "${DPO_EPOCHS:-}" ]; then set -- "$@" --dpo-epochs "$DPO_EPOCHS"; fi
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
         ;;
     train)
@@ -64,13 +67,18 @@ case "$MODE" in
         if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
         if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
         if [ -n "${RESUME_ADAPTER:-}" ]; then set -- "$@" --resume "$RESUME_ADAPTER"; fi
+        if [ -n "${SFT_EPOCHS:-}" ]; then set -- "$@" --sft-epochs "$SFT_EPOCHS"; fi
+        if [ -n "${DPO_EPOCHS:-}" ]; then set -- "$@" --dpo-epochs "$DPO_EPOCHS"; fi
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
+        ;;
+    backup)
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" backup --out "$OUT_DIR"
         ;;
     serve)
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" serve --adapter "${ADAPTER_DIR:-$OUT_DIR/stage2_dpo_lora}"
         ;;
     *)
-        echo "Unknown mode: $MODE (use: bge | distill | sft | dpo | train | serve)"
+        echo "Unknown mode: $MODE (use: bge | distill | sft | dpo | train | backup | serve)"
         exit 1
         ;;
 esac

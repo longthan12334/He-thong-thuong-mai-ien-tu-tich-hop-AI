@@ -136,6 +136,8 @@ def cmd_train(
     out_dir: str,
     resume: str,
     include_tool_path: bool = True,
+    sft_epochs: int = 1,
+    dpo_epochs: int = 1,
 ) -> None:
     sft_v2, dpo_v2 = _ensure_fallback_datasets()
     sft_p = Path(sft_path)
@@ -159,10 +161,44 @@ def cmd_train(
         "--sft", str(sft_p),
         "--dpo", str(dpo_p),
         "--out", out_dir,
+        "--sft-epochs", str(sft_epochs),
+        "--dpo-epochs", str(dpo_epochs),
     ]
     if resume:
         cmd.extend(["--resume", resume])
     subprocess.run(cmd, check=True)
+
+
+def cmd_backup(out_dir: str) -> None:
+    """Đóng gói dữ liệu distilled, vector BGE-M3 và các adapter đã có để đẩy ngay lên GitHub Release."""
+    sys.path.insert(0, str(ROOT_DIR / "serving"))
+    from upload_github_release import DEFAULT_REPO, backup_paths, get_gh_token, verify_token
+
+    token = get_gh_token()
+    repo = os.getenv("GH_REPO", DEFAULT_REPO).strip()
+    verify_token(repo, token)
+
+    data_files = [
+        ROOT_DIR / "data" / "stylist_sft_distilled.jsonl",
+        ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl",
+        ROOT_DIR / "data" / "bge_m3_embeddings.npy",
+        ROOT_DIR / "data" / "bge_m3_meta.json",
+        ROOT_DIR / "data" / "catalog_enriched.jsonl",
+    ]
+    if any(p.exists() for p in data_files):
+        backup_paths(data_files, "distilled_and_bge.tar.gz", repo=repo, exclude_checkpoints=True)
+
+    out_p = Path(out_dir)
+    sft_dir = out_p / "stage1_sft_lora"
+    dpo_dir = out_p / "stage2_dpo_lora"
+    if sft_dir.exists():
+        backup_paths([sft_dir], "stage1_sft_lora.tar.gz", repo=repo, exclude_checkpoints=True)
+    if dpo_dir.exists():
+        to_upload = [dpo_dir]
+        mf = out_p / "weights_manifest.json"
+        if mf.exists():
+            to_upload.append(mf)
+        backup_paths(to_upload, "stage2_dpo_lora.tar.gz", repo=repo, exclude_checkpoints=True)
 
 
 def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
@@ -216,7 +252,12 @@ def main() -> None:
     p_train.add_argument("--dpo", default=str(ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl"))
     p_train.add_argument("--out", default="/kaggle/working/aethelgard_stylist_v1")
     p_train.add_argument("--resume", default="")
+    p_train.add_argument("--sft-epochs", type=int, default=1)
+    p_train.add_argument("--dpo-epochs", type=int, default=1)
     p_train.add_argument("--no-merge-tool-path", action="store_true", help="Không tự trộn tool_path từ stylist_sft_v2.jsonl")
+
+    p_backup = sub.add_parser("backup", help="Backup dữ liệu distilled, BGE-M3 & LoRA lên GitHub Release")
+    p_backup.add_argument("--out", default="/kaggle/working/aethelgard_stylist_v1")
 
     p_serve = sub.add_parser("serve", help="Bật vLLM 14B AWQ + LoRA + Cloudflare Tunnel")
     p_serve.add_argument("--adapter", default="/kaggle/working/aethelgard_stylist_v1/stage2_dpo_lora")
@@ -234,7 +275,11 @@ def main() -> None:
             args.out,
             args.resume,
             include_tool_path=not args.no_merge_tool_path,
+            sft_epochs=args.sft_epochs,
+            dpo_epochs=args.dpo_epochs,
         )
+    elif args.cmd == "backup":
+        cmd_backup(args.out)
     elif args.cmd == "serve":
         cmd_serve(args.adapter)
 
