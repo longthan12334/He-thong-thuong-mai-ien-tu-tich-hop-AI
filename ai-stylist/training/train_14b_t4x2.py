@@ -1,17 +1,20 @@
 """
-Giai đoạn 5 & 7: Huấn luyện 2 bước SFT (rsLoRA + NEFTune) -> DPO/RPO trên Kaggle 2x T4
-cho Qwen2.5-14B-Instruct.
+Giai đoạn 5 & 7: Huấn luyện 2 bước SFT (rsLoRA + NEFTune, assistant-only loss chuẩn) -> DPO/RPO
+trên Kaggle 2x T4 cho Qwen2.5-14B-Instruct.
 
-Áp dụng đầy đủ các bản vá chống lỗi thực chiến trên Kaggle T4 từ `ducmanh-jr/Multi-Agent_RAG`
-(`experiment/training-round-2/kaggle/retrain_lora_t4x2.py`):
-1. `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` chống phân mảnh VRAM 16GB T4.
-2. `prepare_model_for_kbit_training` + `enable_input_require_grads()` + `attn_implementation="sdpa"`.
+Các bản vá chống lỗi thực chiến trên Kaggle 2x T4:
+1. `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` chống phân mảnh VRAM 16GB T4 (chỉ đặt trong tiến trình train).
+2. `prepare_model_for_kbit_training(..., gradient_checkpointing_kwargs={"use_reentrant": False})`
+   + `enable_input_require_grads()` + `attn_implementation="sdpa"`.
 3. Ép tham số LoRA trainable về `float32`, tham số `bfloat16` đóng băng về `float16`,
-   và đặt `fp16=False, bf16=False` trong SFTConfig/DPOConfig để TRÁNH lỗi
-   `ValueError: Attempting to unscale FP16 gradients` trên T4.
-4. `_filter_kwargs()` theo `inspect.signature` để không bao giờ vỡ khi Kaggle đổi bản TRL/Transformers
-   (`max_length` vs `max_seq_length`, `processing_class` vs `tokenizer`, `eval_strategy` vs `evaluation_strategy`).
-5. Kiểm tra `{% generation %}` trước khi bật `assistant_only_loss`.
+   `fp16=False, bf16=False`, `optim="paged_adamw_8bit"` để TRÁNH lỗi
+   `ValueError: Attempting to unscale FP16 gradients` và giảm VRAM optimizer trên T4.
+4. `max_memory` chừa ~2GB trống cho GPU cuối (nơi đặt `lm_head` + spike `logits` fp32).
+5. Stage 1 dùng `transformers.Trainer` + masking chỉ tính loss trên token assistant (system, user,
+   <product_data>, prompt injection, tool output đều bị mask `-100`), miễn nhiễm thay đổi API TRL.
+6. Stage 2 DPO/RPO nạp SFT adapter làm `ref_adapter_name="ref"` (đóng băng), pre-render chuỗi
+   `prompt/chosen/rejected`, và XÓA adapter `ref` trước khi lưu để `adapter_config.json` nằm phẳng
+   tại `stage2_dpo_lora/` cho vLLM nạp trực tiếp.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
 BASE_MODEL_ID = os.getenv("BASE_MODEL", "Qwen/Qwen2.5-14B-Instruct")
 SERVE_AWQ_MODEL_ID = os.getenv("SERVE_AWQ_MODEL", "Qwen/Qwen2.5-14B-Instruct-AWQ")
 
@@ -49,7 +53,7 @@ class TrainSpec:
     dpo_beta: float = 0.1
     rpo_alpha: float = 0.1
     dpo_epochs: int = 1
-    max_seq_len: int = 4096
+    max_seq_len: int = 2560
     eval_split: float = 0.1
 
 
@@ -86,7 +90,7 @@ def validate_inputs(sft_path: Path, dpo_path: Path) -> dict[str, object]:
 
 
 def _prepare_t4_trainable_dtypes(model: Any) -> None:
-    """Vá lỗi GradScaler FP16 trên Kaggle T4 (từ retrain_lora_t4x2.py)."""
+    """Vá lỗi GradScaler FP16 trên Kaggle T4: trainable -> float32, frozen bfloat16 -> float16."""
     import torch
 
     model.enable_input_require_grads()
@@ -95,6 +99,216 @@ def _prepare_t4_trainable_dtypes(model: Any) -> None:
             param.data = param.data.to(torch.float32)
         elif not param.requires_grad and param.dtype == torch.bfloat16:
             param.data = param.data.to(torch.float16)
+
+
+def _normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Loại bỏ key None (do Arrow/JSONL) và chuẩn hóa tool_calls.arguments sang dict cho apply_chat_template."""
+    cleaned: list[dict[str, Any]] = []
+    for msg in messages:
+        m = {k: v for k, v in msg.items() if v is not None}
+        if "tool_calls" in m and isinstance(m["tool_calls"], list):
+            m.setdefault("content", "")
+            norm_calls = []
+            for tc in m["tool_calls"]:
+                tc_copy = dict(tc)
+                fn = tc_copy.get("function")
+                if isinstance(fn, dict):
+                    fn_copy = dict(fn)
+                    args = fn_copy.get("arguments")
+                    if isinstance(args, str):
+                        try:
+                            fn_copy["arguments"] = json.loads(args)
+                        except json.JSONDecodeError:
+                            pass
+                    tc_copy["function"] = fn_copy
+                norm_calls.append(tc_copy)
+            m["tool_calls"] = norm_calls
+        cleaned.append(m)
+    return cleaned
+
+
+def _tokenize_sft_example(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    tokenizer: Any,
+    max_seq_len: int,
+) -> dict[str, list[int]] | None:
+    """Tokenize 1 hội thoại với assistant-only loss masking chuẩn (non-assistant = -100)."""
+    msgs = _normalize_messages(messages)
+    full_text = tokenizer.apply_chat_template(
+        msgs,
+        tools=tools or None,
+        tokenize=False,
+        add_generation_prompt=False,
+    )
+
+    spans: list[tuple[int, int]] = []
+    for i, msg in enumerate(msgs):
+        if msg.get("role") != "assistant":
+            continue
+        pre = tokenizer.apply_chat_template(
+            msgs[:i],
+            tools=tools or None,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+        full_i = tokenizer.apply_chat_template(
+            msgs[: i + 1],
+            tools=tools or None,
+            tokenize=False,
+            add_generation_prompt=False,
+        )
+        if full_text.startswith(pre) and full_text.startswith(full_i) and len(full_i) > len(pre):
+            spans.append((len(pre), len(full_i)))
+
+    if not spans:
+        return None
+
+    enc = None
+    if getattr(tokenizer, "is_fast", False):
+        try:
+            enc = tokenizer(
+                full_text,
+                add_special_tokens=False,
+                return_offsets_mapping=True,
+            )
+        except Exception:
+            enc = None
+
+    if enc is not None and enc.get("offset_mapping"):
+        input_ids = list(enc["input_ids"])
+        offsets = enc["offset_mapping"]
+        labels = [-100] * len(input_ids)
+        for idx, (tok_start, tok_end) in enumerate(offsets):
+            if tok_end <= tok_start:
+                continue
+            for a_start, a_end in spans:
+                if tok_start >= a_start and tok_start < a_end:
+                    labels[idx] = input_ids[idx]
+                    break
+    else:
+        # Fallback cho slow tokenizer: dùng độ dài prefix theo token
+        input_ids = list(tokenizer(full_text, add_special_tokens=False)["input_ids"])
+        labels = [-100] * len(input_ids)
+        for i, msg in enumerate(msgs):
+            if msg.get("role") != "assistant":
+                continue
+            pre = tokenizer.apply_chat_template(
+                msgs[:i],
+                tools=tools or None,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+            full_i = tokenizer.apply_chat_template(
+                msgs[: i + 1],
+                tools=tools or None,
+                tokenize=False,
+                add_generation_prompt=False,
+            )
+            pre_len = len(tokenizer(pre, add_special_tokens=False)["input_ids"])
+            end_len = min(len(tokenizer(full_i, add_special_tokens=False)["input_ids"]), len(input_ids))
+            for idx in range(pre_len, end_len):
+                labels[idx] = input_ids[idx]
+
+    input_ids = input_ids[:max_seq_len]
+    labels = labels[:max_seq_len]
+    attention_mask = [1] * len(input_ids)
+
+    if not any(lbl != -100 for lbl in labels):
+        return None
+
+    return {
+        "input_ids": input_ids,
+        "attention_mask": attention_mask,
+        "labels": labels,
+    }
+
+
+class _PadAssistantCollator:
+    """Data collator pad batch phải với pad_token_id cho input_ids, 0 cho mask, -100 cho labels."""
+
+    def __init__(self, pad_token_id: int) -> None:
+        self.pad_token_id = int(pad_token_id)
+
+    def __call__(self, features: list[dict[str, Any]]) -> dict[str, Any]:
+        import torch
+
+        max_len = max(len(f["input_ids"]) for f in features)
+        batch_ids: list[list[int]] = []
+        batch_mask: list[list[int]] = []
+        batch_labels: list[list[int]] = []
+        for f in features:
+            pad_len = max_len - len(f["input_ids"])
+            batch_ids.append(list(f["input_ids"]) + [self.pad_token_id] * pad_len)
+            batch_mask.append(list(f["attention_mask"]) + [0] * pad_len)
+            batch_labels.append(list(f["labels"]) + [-100] * pad_len)
+        return {
+            "input_ids": torch.tensor(batch_ids, dtype=torch.long),
+            "attention_mask": torch.tensor(batch_mask, dtype=torch.long),
+            "labels": torch.tensor(batch_labels, dtype=torch.long),
+        }
+
+
+def _load_sft_dataset(sft_path: Path, tokenizer: Any, max_seq_len: int) -> Any:
+    """Đọc từng dòng JSONL và tokenize sẵn với assistant-only loss masking."""
+    from datasets import Dataset
+
+    rows: list[dict[str, list[int]]] = []
+    skipped = 0
+    with sft_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            tokenized = _tokenize_sft_example(
+                row["messages"],
+                row.get("tools") or None,
+                tokenizer,
+                max_seq_len,
+            )
+            if tokenized is None:
+                skipped += 1
+                continue
+            rows.append(tokenized)
+    print(f"Loaded SFT dataset: kept={len(rows)}, skipped={skipped}, max_seq_len={max_seq_len}", flush=True)
+    if not rows:
+        raise ValueError(f"Không còn mẫu SFT hợp lệ nào sau khi tokenize: {sft_path}")
+    return Dataset.from_list(rows)
+
+
+def _load_dpo_dataset(dpo_path: Path, tokenizer: Any) -> Any:
+    """Pre-render chuỗi thuần (prompt, chosen, rejected) tương thích mọi bản TRL 0.12 - 0.19+."""
+    from datasets import Dataset
+
+    rows: list[dict[str, str]] = []
+    with dpo_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            prompt_msgs = _normalize_messages(row["prompt"])
+            chosen_msgs = _normalize_messages(row["chosen"])
+            rejected_msgs = _normalize_messages(row["rejected"])
+            prompt_text = tokenizer.apply_chat_template(
+                prompt_msgs,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+            chosen_text = str(chosen_msgs[0].get("content", "")) if chosen_msgs else ""
+            rejected_text = str(rejected_msgs[0].get("content", "")) if rejected_msgs else ""
+            if not chosen_text or not rejected_text or chosen_text == rejected_text:
+                continue
+            rows.append(
+                {
+                    "prompt": prompt_text,
+                    "chosen": chosen_text,
+                    "rejected": rejected_text,
+                }
+            )
+    print(f"Loaded DPO dataset: kept={len(rows)}", flush=True)
+    if not rows:
+        raise ValueError(f"Không còn mẫu DPO hợp lệ nào trong: {dpo_path}")
+    return Dataset.from_list(rows)
 
 
 def run_training_kaggle(
@@ -108,10 +322,15 @@ def run_training_kaggle(
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
     import torch
-    from datasets import load_dataset
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-    from trl import DPOConfig, DPOTrainer, SFTConfig, SFTTrainer
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        BitsAndBytesConfig,
+        Trainer,
+        TrainingArguments,
+    )
+    from trl import DPOConfig, DPOTrainer
 
     if not torch.cuda.is_available():
         raise RuntimeError("Cần GPU CUDA để train. Hãy dùng --dry-run trên CPU.")
@@ -132,18 +351,33 @@ def run_training_kaggle(
         bnb_4bit_use_double_quant=True,
     )
 
+    n_gpus = torch.cuda.device_count()
+    # Chừa ~2GB dư trên GPU cuối (nơi đặt lm_head + fp32 logits cross-entropy) để tránh OOM trên 2x T4
+    max_memory = (
+        {i: ("13500MiB" if i < n_gpus - 1 else "11500MiB") for i in range(n_gpus)}
+        if n_gpus > 1
+        else None
+    )
+
     base_model = AutoModelForCausalLM.from_pretrained(
         spec.base_model,
         quantization_config=bnb_config,
         device_map="auto",  # Tự chia Qwen2.5-14B lên 2x T4 (32GB VRAM)
+        max_memory=max_memory,
         torch_dtype=torch.float16,
         attn_implementation="sdpa",
         trust_remote_code=True,
     )
-    base_model = prepare_model_for_kbit_training(base_model, use_gradient_checkpointing=True)
+    base_model = prepare_model_for_kbit_training(
+        base_model,
+        use_gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+    )
     base_model.config.use_cache = False
 
-    if resume_adapter and resume_adapter.exists():
+    if resume_adapter is not None:
+        if not resume_adapter.exists():
+            raise FileNotFoundError(f"Không tìm thấy adapter để resume: {resume_adapter}")
         model = PeftModel.from_pretrained(base_model, str(resume_adapter), is_trainable=True)
     else:
         lora_cfg = LoraConfig(
@@ -159,35 +393,37 @@ def run_training_kaggle(
 
     _prepare_t4_trainable_dtypes(model)
 
-    # --- Stage 1: SFT (rsLoRA + NEFTune) ---
+    # --- Stage 1: SFT (rsLoRA + NEFTune + assistant-only loss qua transformers.Trainer) ---
     if stage in ("sft", "both"):
-        raw_sft = load_dataset("json", data_files=str(sft_path), split="train")
+        raw_sft = _load_sft_dataset(sft_path, tokenizer, spec.max_seq_len)
         if spec.eval_split > 0.0 and len(raw_sft) >= 20:
             split = raw_sft.train_test_split(test_size=spec.eval_split, seed=42)
             sft_train, sft_eval = split["train"], split["test"]
         else:
             sft_train, sft_eval = raw_sft, None
 
-        has_gen_tag = "{% generation %}" in (getattr(tokenizer, "chat_template", None) or "")
-        sft_cfg = SFTConfig(
+        sft_args = TrainingArguments(
             **_filter_kwargs(
-                SFTConfig,
+                TrainingArguments,
                 {
                     "output_dir": str(sft_out),
                     "num_train_epochs": spec.sft_epochs,
                     "per_device_train_batch_size": 1,
+                    "per_device_eval_batch_size": 1,
                     "gradient_accumulation_steps": 8,
                     "learning_rate": spec.sft_lr,
                     "lr_scheduler_type": "cosine",
                     "warmup_ratio": 0.05,
+                    "max_grad_norm": 1.0,
+                    "optim": "paged_adamw_8bit",
                     "fp16": False,  # Bắt buộc False trên T4 khi LoRA là float32
                     "bf16": False,
                     "neftune_noise_alpha": spec.neftune_noise_alpha,
-                    "assistant_only_loss": has_gen_tag,
+                    "remove_unused_columns": False,
+                    "prediction_loss_only": True,  # Tránh tích lũy logits 152k vocab gây OOM khi eval
+                    "eval_accumulation_steps": 1,
                     "gradient_checkpointing": True,
                     "gradient_checkpointing_kwargs": {"use_reentrant": False},
-                    "max_length": spec.max_seq_len,
-                    "max_seq_length": spec.max_seq_len,
                     "eval_strategy": "epoch" if sft_eval is not None else "no",
                     "evaluation_strategy": "epoch" if sft_eval is not None else "no",
                     "save_steps": 100,
@@ -197,14 +433,15 @@ def run_training_kaggle(
                 },
             )
         )
-        sft_trainer = SFTTrainer(
+        sft_trainer = Trainer(
             **_filter_kwargs(
-                SFTTrainer,
+                Trainer,
                 {
                     "model": model,
-                    "args": sft_cfg,
+                    "args": sft_args,
                     "train_dataset": sft_train,
                     "eval_dataset": sft_eval,
+                    "data_collator": _PadAssistantCollator(tokenizer.pad_token_id),
                     "processing_class": tokenizer,
                     "tokenizer": tokenizer,
                 },
@@ -213,37 +450,78 @@ def run_training_kaggle(
         sft_trainer.train()
         sft_trainer.save_model(str(sft_out))
         tokenizer.save_pretrained(str(sft_out))
+        if hasattr(sft_trainer, "_deactivate_neftune"):
+            try:
+                sft_trainer._deactivate_neftune(model)
+            except Exception:
+                pass
         del sft_trainer
+        try:
+            from accelerate.state import AcceleratorState
+
+            AcceleratorState._reset_state(True)
+        except Exception:
+            pass
         gc.collect()
         torch.cuda.empty_cache()
 
-    # --- Stage 2: DPO/RPO (rpo_alpha=0.1, ref_model=None) ---
+    # --- Stage 2: DPO/RPO (rpo_alpha=0.1, dùng SFT adapter đóng băng làm ref nếu TRL hỗ trợ) ---
     if stage in ("dpo", "both"):
-        raw_dpo = load_dataset("json", data_files=str(dpo_path), split="train")
-        dpo_cfg = DPOConfig(
-            **_filter_kwargs(
-                DPOConfig,
-                {
-                    "output_dir": str(dpo_out),
-                    "num_train_epochs": spec.dpo_epochs,
-                    "per_device_train_batch_size": 1,
-                    "gradient_accumulation_steps": 8,
-                    "learning_rate": spec.dpo_lr,
-                    "beta": spec.dpo_beta,
-                    "rpo_alpha": spec.rpo_alpha,
-                    "fp16": False,
-                    "bf16": False,
-                    "gradient_checkpointing": True,
-                    "gradient_checkpointing_kwargs": {"use_reentrant": False},
-                    "max_prompt_length": 1536,
-                    "max_length": 2560,
-                    "save_steps": 100,
-                    "save_total_limit": 2,
-                    "logging_steps": 10,
-                    "report_to": "none",
-                },
-            )
-        )
+        raw_dpo = _load_dpo_dataset(dpo_path, tokenizer)
+        if spec.eval_split > 0.0 and len(raw_dpo) >= 20:
+            dpo_split = raw_dpo.train_test_split(test_size=spec.eval_split, seed=42)
+            dpo_train, dpo_eval = dpo_split["train"], dpo_split["test"]
+        else:
+            dpo_train, dpo_eval = raw_dpo, None
+
+        ref_source: Path | None = None
+        if stage == "both" and (sft_out / "adapter_config.json").exists():
+            ref_source = sft_out
+        elif resume_adapter is not None and (resume_adapter / "adapter_config.json").exists():
+            ref_source = resume_adapter
+
+        loaded_ref_adapter = False
+        dpo_sig_params = inspect.signature(DPOConfig.__init__).parameters
+        if ref_source is not None and "ref_adapter_name" in dpo_sig_params:
+            model.load_adapter(str(ref_source), adapter_name="ref", is_trainable=False)
+            model.set_adapter("default")
+            _prepare_t4_trainable_dtypes(model)
+            loaded_ref_adapter = True
+            print(f"Loaded frozen DPO reference adapter from: {ref_source}", flush=True)
+
+        dpo_kwargs: dict[str, Any] = {
+            "output_dir": str(dpo_out),
+            "num_train_epochs": spec.dpo_epochs,
+            "per_device_train_batch_size": 1,
+            "per_device_eval_batch_size": 1,
+            "gradient_accumulation_steps": 8,
+            "learning_rate": spec.dpo_lr,
+            "lr_scheduler_type": "cosine",
+            "warmup_ratio": 0.1,
+            "max_grad_norm": 1.0,
+            "beta": spec.dpo_beta,
+            "rpo_alpha": spec.rpo_alpha,
+            "optim": "paged_adamw_8bit",
+            "fp16": False,
+            "bf16": False,
+            "prediction_loss_only": True,
+            "eval_accumulation_steps": 1,
+            "eval_strategy": "epoch" if dpo_eval is not None else "no",
+            "evaluation_strategy": "epoch" if dpo_eval is not None else "no",
+            "gradient_checkpointing": True,
+            "gradient_checkpointing_kwargs": {"use_reentrant": False},
+            "max_prompt_length": 1024,
+            "max_length": 1792,
+            "save_steps": 100,
+            "save_total_limit": 2,
+            "logging_steps": 10,
+            "report_to": "none",
+        }
+        if loaded_ref_adapter:
+            dpo_kwargs["model_adapter_name"] = "default"
+            dpo_kwargs["ref_adapter_name"] = "ref"
+
+        dpo_cfg = DPOConfig(**_filter_kwargs(DPOConfig, dpo_kwargs))
         dpo_trainer = DPOTrainer(
             **_filter_kwargs(
                 DPOTrainer,
@@ -251,13 +529,22 @@ def run_training_kaggle(
                     "model": model,
                     "ref_model": None,
                     "args": dpo_cfg,
-                    "train_dataset": raw_dpo,
+                    "train_dataset": dpo_train,
+                    "eval_dataset": dpo_eval,
                     "processing_class": tokenizer,
                     "tokenizer": tokenizer,
                 },
             )
         )
         dpo_trainer.train()
+
+        # QUAN TRỌNG: xóa adapter 'ref' trước khi lưu để adapter_config.json nằm phẳng tại stage2_dpo_lora/ (vLLM tương thích)
+        if loaded_ref_adapter and hasattr(model, "delete_adapter"):
+            try:
+                model.set_adapter("default")
+                model.delete_adapter("ref")
+            except Exception:
+                pass
         dpo_trainer.save_model(str(dpo_out))
         tokenizer.save_pretrained(str(dpo_out))
 
@@ -270,7 +557,8 @@ def print_serve_commands(adapter_dir: Path) -> None:
         f"--quantization awq --dtype float16 --tensor-parallel-size 2 "
         f"--max-model-len 8192 --enable-prefix-caching "
         f"--enable-auto-tool-choice --tool-call-parser hermes "
-        f"--enable-lora --lora-modules qwen2.5-14b-stylist={adapter_dir} "
+        f"--enable-lora --max-lora-rank {TrainSpec.r} "
+        f"--lora-modules qwen2.5-14b-stylist={adapter_dir} "
         f"--api-key $STYLIST_LLM_API_KEY --port 8000"
     )
     print("\n=== Lệnh mở Cloudflare Tunnel ===")
@@ -279,9 +567,9 @@ def print_serve_commands(adapter_dir: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train Qwen2.5-14B SFT+DPO trên Kaggle 2x T4 (đã vá lỗi T4)")
-    parser.add_argument("--sft", default="ai-stylist/data/stylist_sft_v2.jsonl")
-    parser.add_argument("--dpo", default="ai-stylist/data/stylist_dpo_v2.jsonl")
-    parser.add_argument("--out", default="ai-stylist/training/artifacts")
+    parser.add_argument("--sft", default=str(ROOT_DIR / "data" / "stylist_sft_v2.jsonl"))
+    parser.add_argument("--dpo", default=str(ROOT_DIR / "data" / "stylist_dpo_v2.jsonl"))
+    parser.add_argument("--out", default=str(ROOT_DIR / "training" / "artifacts"))
     parser.add_argument("--stage", choices=["sft", "dpo", "both"], default="both")
     parser.add_argument("--resume", default="", help="Đường dẫn adapter vòng trước để train tiếp")
     parser.add_argument("--dry-run", action="store_true", help="Kiểm tra dữ liệu & cấu hình ở local không cần GPU")

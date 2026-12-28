@@ -12,6 +12,7 @@ Các chế độ:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -88,13 +89,75 @@ def cmd_distill(target: int, workers: int = 8, port: int = 8000) -> None:
             proc.kill()
 
 
-def cmd_train(stage: str, sft_path: str, dpo_path: str, out_dir: str, resume: str) -> None:
+def _ensure_fallback_datasets() -> tuple[Path, Path]:
+    """Tạo catalog_enriched.jsonl và stylist_sft_v2/dpo_v2 nếu chưa có (do nằm trong .gitignore)."""
+    enriched = ROOT_DIR / "data" / "catalog_enriched.jsonl"
+    if not enriched.exists():
+        print("[Bootstrap] Chưa có catalog_enriched.jsonl -> chạy enrich_catalog.py...", flush=True)
+        subprocess.run([sys.executable, str(ROOT_DIR / "data_engine" / "enrich_catalog.py")], check=True)
+    sft_v2 = ROOT_DIR / "data" / "stylist_sft_v2.jsonl"
+    dpo_v2 = ROOT_DIR / "data" / "stylist_dpo_v2.jsonl"
+    if not sft_v2.exists() or not dpo_v2.exists():
+        print("[Bootstrap] Chưa có stylist_sft_v2/dpo_v2 -> chạy build_sft_dpo_dataset.py...", flush=True)
+        subprocess.run([sys.executable, str(ROOT_DIR / "data_engine" / "build_sft_dpo_dataset.py")], check=True)
+    return sft_v2, dpo_v2
+
+
+def _merge_distilled_with_tool_path(distilled_path: Path, sft_v2_path: Path) -> Path:
+    """Trộn dữ liệu Teacher (prose tự nhiên) với các mẫu tool_path đa lượt từ stylist_sft_v2.jsonl."""
+    merged_path = ROOT_DIR / "data" / "stylist_sft_merged.jsonl"
+    distilled_count = 0
+    tool_count = 0
+    with merged_path.open("w", encoding="utf-8") as out_f:
+        with distilled_path.open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    out_f.write(line if line.endswith("\n") else line + "\n")
+                    distilled_count += 1
+        with sft_v2_path.open("r", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if row.get("mode") == "tool_path":
+                    out_f.write(line if line.endswith("\n") else line + "\n")
+                    tool_count += 1
+    print(f"[Merge] {distilled_count} distilled + {tool_count} tool_path -> {merged_path}", flush=True)
+    return merged_path
+
+
+def cmd_train(
+    stage: str,
+    sft_path: str,
+    dpo_path: str,
+    out_dir: str,
+    resume: str,
+    include_tool_path: bool = True,
+) -> None:
+    sft_v2, dpo_v2 = _ensure_fallback_datasets()
+    sft_p = Path(sft_path)
+    dpo_p = Path(dpo_path)
+    distilled_default = ROOT_DIR / "data" / "stylist_sft_distilled.jsonl"
+
+    if not sft_p.exists():
+        print(f"[Fallback] Không thấy {sft_p}, dùng {sft_v2}", flush=True)
+        sft_p = sft_v2
+    elif include_tool_path and sft_p.resolve() == distilled_default.resolve() and sft_v2.exists():
+        sft_p = _merge_distilled_with_tool_path(sft_p, sft_v2)
+
+    if not dpo_p.exists():
+        print(f"[Fallback] Không thấy {dpo_p}, dùng {dpo_v2}", flush=True)
+        dpo_p = dpo_v2
+
     cmd = [
         sys.executable,
         str(ROOT_DIR / "training" / "train_14b_t4x2.py"),
         "--stage", stage,
-        "--sft", sft_path,
-        "--dpo", dpo_path,
+        "--sft", str(sft_p),
+        "--dpo", str(dpo_p),
         "--out", out_dir,
     ]
     if resume:
@@ -106,6 +169,9 @@ def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
     api_key = os.getenv("STYLIST_LLM_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Bắt buộc đặt biến môi trường STYLIST_LLM_API_KEY (từ Kaggle Secrets) trước khi mở Cloudflare Tunnel!")
+    adapter_cfg = Path(adapter_dir) / "adapter_config.json"
+    if not adapter_cfg.exists():
+        raise FileNotFoundError(f"Không tìm thấy adapter_config.json tại {adapter_dir} — kiểm tra lại bước train/giải nén!")
 
     vllm_cmd = [
         sys.executable, "-m", "vllm.entrypoints.openai.api_server",
@@ -118,6 +184,8 @@ def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
         "--enable-auto-tool-choice",
         "--tool-call-parser", "hermes",
         "--enable-lora",
+        "--max-lora-rank", "64",
+        "--gpu-memory-utilization", "0.88",
         "--lora-modules", f"qwen2.5-14b-stylist={adapter_dir}",
         "--api-key", api_key,
         "--port", str(port),
@@ -148,6 +216,7 @@ def main() -> None:
     p_train.add_argument("--dpo", default=str(ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl"))
     p_train.add_argument("--out", default="/kaggle/working/aethelgard_stylist_v1")
     p_train.add_argument("--resume", default="")
+    p_train.add_argument("--no-merge-tool-path", action="store_true", help="Không tự trộn tool_path từ stylist_sft_v2.jsonl")
 
     p_serve = sub.add_parser("serve", help="Bật vLLM 14B AWQ + LoRA + Cloudflare Tunnel")
     p_serve.add_argument("--adapter", default="/kaggle/working/aethelgard_stylist_v1/stage2_dpo_lora")
@@ -158,7 +227,14 @@ def main() -> None:
     elif args.cmd == "distill":
         cmd_distill(target=args.target, workers=args.workers)
     elif args.cmd == "train":
-        cmd_train(args.stage, args.sft, args.dpo, args.out, args.resume)
+        cmd_train(
+            args.stage,
+            args.sft,
+            args.dpo,
+            args.out,
+            args.resume,
+            include_tool_path=not args.no_merge_tool_path,
+        )
     elif args.cmd == "serve":
         cmd_serve(args.adapter)
 

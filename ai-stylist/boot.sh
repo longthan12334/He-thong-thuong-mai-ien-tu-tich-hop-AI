@@ -23,7 +23,6 @@ fi
 
 cd "$TARGET_DIR"
 export FASHION_MALL_DB_PATH="$TARGET_DIR/data/fashion_mall.db"
-export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 
 if [ ! -f "/tmp/.ai_styles_deps_ok" ]; then
     echo ">>> Installing dependencies..."
@@ -48,16 +47,27 @@ case "$MODE" in
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" distill --target "$TARGET_SAMPLES" --workers "$WORKERS"
         ;;
     sft)
-        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" train --stage sft --out "$OUT_DIR"
+        set -- train --stage sft --out "$OUT_DIR"
+        if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
+        if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
+        if [ -n "${RESUME_ADAPTER:-}" ]; then set -- "$@" --resume "$RESUME_ADAPTER"; fi
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
         ;;
     dpo)
-        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" train --stage dpo --resume "$OUT_DIR/stage1_sft_lora" --out "$OUT_DIR"
+        set -- train --stage dpo --resume "${RESUME_ADAPTER:-$OUT_DIR/stage1_sft_lora}" --out "$OUT_DIR"
+        if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
+        if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
         ;;
     train)
-        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" train --stage both --out "$OUT_DIR"
+        set -- train --stage both --out "$OUT_DIR"
+        if [ -n "${SFT_FILE:-}" ]; then set -- "$@" --sft "$SFT_FILE"; fi
+        if [ -n "${DPO_FILE:-}" ]; then set -- "$@" --dpo "$DPO_FILE"; fi
+        if [ -n "${RESUME_ADAPTER:-}" ]; then set -- "$@" --resume "$RESUME_ADAPTER"; fi
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" "$@"
         ;;
     serve)
-        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" serve --adapter "$OUT_DIR/stage2_dpo_lora"
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" serve --adapter "${ADAPTER_DIR:-$OUT_DIR/stage2_dpo_lora}"
         ;;
     *)
         echo "Unknown mode: $MODE (use: bge | distill | sft | dpo | train | serve)"
