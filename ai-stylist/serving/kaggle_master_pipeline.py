@@ -23,16 +23,27 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
-def wait_for_vllm(url: str = "http://localhost:8000/health", timeout_s: int = 360) -> None:
-    deadline = time.time() + timeout_s
+def wait_for_vllm(
+    url: str = "http://localhost:8000/health",
+    timeout_s: int = 900,
+    proc: subprocess.Popen | None = None,
+) -> None:
+    start = time.time()
+    deadline = start + timeout_s
+    last_log = start
     while time.time() < deadline:
+        if proc is not None and proc.poll() is not None:
+            raise RuntimeError(f"vLLM process exited early with code {proc.returncode}")
         try:
             with urllib.request.urlopen(url, timeout=5) as resp:
                 if resp.status == 200:
-                    print("vLLM is READY!", flush=True)
+                    print(f"vLLM is READY! (took {int(time.time() - start)}s)", flush=True)
                     return
         except (urllib.error.URLError, TimeoutError):
             pass
+        if time.time() - last_log >= 30:
+            print(f"Waiting for vLLM startup... ({int(time.time() - start)}s/{timeout_s}s)", flush=True)
+            last_log = time.time()
         time.sleep(5)
     raise TimeoutError(f"vLLM did not become ready within {timeout_s}s.")
 
@@ -56,7 +67,7 @@ def cmd_distill(target: int, workers: int = 8, port: int = 8000) -> None:
     print("Starting Teacher vLLM (Qwen2.5-32B-Instruct-AWQ on 2x T4)...", flush=True)
     proc = subprocess.Popen(vllm_cmd)
     try:
-        wait_for_vllm(f"http://localhost:{port}/health")
+        wait_for_vllm(f"http://localhost:{port}/health", timeout_s=900, proc=proc)
         subprocess.run(
             [
                 sys.executable,
@@ -114,7 +125,7 @@ def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
     print("Starting Serving vLLM (Qwen2.5-14B-Instruct-AWQ + LoRA)...", flush=True)
     proc = subprocess.Popen(vllm_cmd)
     try:
-        wait_for_vllm(f"http://localhost:{port}/health")
+        wait_for_vllm(f"http://localhost:{port}/health", timeout_s=900, proc=proc)
         print("Opening Cloudflare Tunnel...", flush=True)
         subprocess.run(["cloudflared", "tunnel", "--url", f"http://localhost:{port}"], check=True)
     finally:
