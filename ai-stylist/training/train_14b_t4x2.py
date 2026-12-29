@@ -104,6 +104,37 @@ def _prepare_t4_trainable_dtypes(model: Any) -> None:
             param.data = param.data.to(torch.float16)
 
 
+def _build_t4x2_device_map(base_model_id: str, n_gpus: int) -> dict[str, int] | str:
+    """Đặt embed_tokens, rotary_emb, norm và lm_head cùng trên cuda:0 để logits/entropy/mask luôn
+    cùng device trong TRL DPOTrainer (không phụ thuộc cách TRL gọi lm_head). Chia 1/3 layer ở cuda:0,
+    2/3 layer còn lại ở cuda:1..n-1 để cân bằng VRAM trên 2x T4."""
+    if n_gpus < 2:
+        return "auto"
+    from transformers import AutoConfig
+
+    cfg = AutoConfig.from_pretrained(base_model_id, trust_remote_code=True)
+    n_layers = getattr(cfg, "num_hidden_layers", None)
+    if not isinstance(n_layers, int) or n_layers <= 0:
+        return "auto"
+
+    gpu0_layers = max(1, n_layers // 3)
+    dmap: dict[str, int] = {
+        "model.embed_tokens": 0,
+        "model.rotary_emb": 0,
+        "model.norm": 0,
+        "lm_head": 0,
+    }
+    for i in range(gpu0_layers):
+        dmap[f"model.layers.{i}"] = 0
+
+    rem = n_layers - gpu0_layers
+    other_gpus = n_gpus - 1
+    for j in range(rem):
+        gpu_id = 1 + (j * other_gpus) // rem
+        dmap[f"model.layers.{gpu0_layers + j}"] = gpu_id
+    return dmap
+
+
 def _align_logits_to_input_device_hook(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any], output: Any) -> Any:
     """Vá lỗi DPOTrainer multi-GPU (`cuda:1` vs `cuda:0` ở `per_token_entropy * mask`).
     Khi dùng `device_map='auto'`, `lm_head` nằm trên `cuda:1` nên `logits` trả về ở `cuda:1`
@@ -393,17 +424,26 @@ def run_training_kaggle(
     )
 
     n_gpus = torch.cuda.device_count()
-    # Cân bằng VRAM trên 2x T4: chừa dư cả GPU 0 (nơi DPO gom logits/entropy/loss) lẫn GPU cuối (lm_head)
-    max_memory = (
-        {i: ("11500MiB" if i == 0 else "12000MiB") for i in range(n_gpus)}
-        if n_gpus > 1
-        else None
-    )
+    device_map = _build_t4x2_device_map(spec.base_model, n_gpus)
+    if isinstance(device_map, dict):
+        counts: dict[int, int] = {}
+        for k, v in device_map.items():
+            if k.startswith("model.layers."):
+                counts[v] = counts.get(v, 0) + 1
+        summary = " | ".join(f"gpu{g}_layers={c}" for g, c in sorted(counts.items()))
+        print(f"[DeviceMap] lm_head=cuda:0 | {summary}", flush=True)
+        max_memory = None
+    else:
+        max_memory = (
+            {i: ("11500MiB" if i == 0 else "12000MiB") for i in range(n_gpus)}
+            if n_gpus > 1
+            else None
+        )
 
     base_model = AutoModelForCausalLM.from_pretrained(
         spec.base_model,
         quantization_config=bnb_config,
-        device_map="auto",  # Tự chia Qwen2.5-14B lên 2x T4 (32GB VRAM)
+        device_map=device_map,
         max_memory=max_memory,
         torch_dtype=torch.float16,
         attn_implementation="sdpa",
