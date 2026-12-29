@@ -74,11 +74,17 @@ case "$MODE" in
     backup)
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" backup --out "$OUT_DIR"
         ;;
+    eval)
+        python "$TARGET_DIR/serving/kaggle_master_pipeline.py" eval \
+            --adapter "${ADAPTER_DIR:-$OUT_DIR/stage2_dpo_lora}" \
+            --name "${EVAL_NAME:-round1_14b_dpo}" \
+            --limit "${EVAL_LIMIT:-0}"
+        ;;
     serve)
         python "$TARGET_DIR/serving/kaggle_master_pipeline.py" serve --adapter "${ADAPTER_DIR:-$OUT_DIR/stage2_dpo_lora}"
         ;;
     *)
-        echo "Unknown mode: $MODE (use: bge | distill | sft | dpo | train | backup | serve)"
+        echo "Unknown mode: $MODE (use: bge | distill | sft | dpo | train | backup | eval | serve)"
         exit 1
         ;;
 esac
