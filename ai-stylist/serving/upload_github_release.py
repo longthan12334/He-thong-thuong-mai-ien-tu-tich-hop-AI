@@ -98,7 +98,7 @@ def verify_token(repo: str, token: str) -> bool:
 
 def _tar_filter_no_checkpoints(tarinfo: tarfile.TarInfo) -> tarfile.TarInfo | None:
     parts = Path(tarinfo.name).parts
-    if any(p.startswith("checkpoint-") for p in parts):
+    if any(p.startswith("checkpoint-") or p == "ref" for p in parts):
         return None
     return tarinfo
 
@@ -152,22 +152,6 @@ def delete_existing_asset(repo: str, release: dict[str, Any], asset_name: str, t
                 print(f"[Backup] Đã xóa asset cũ '{asset_name}' trước khi ghi đè.", flush=True)
 
 
-def _upload_via_curl(url: str, archive_path: Path, token: str) -> dict[str, Any]:
-    cmd = [
-        "curl", "-sS", "--fail-with-body", "-X", "POST",
-        "-H", "Accept: application/vnd.github+json",
-        "-H", f"Authorization: Bearer {token}",
-        "-H", "Content-Type: application/gzip",
-        "--data-binary", f"@{archive_path}",
-        url,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "").strip()[:300]
-        raise RuntimeError(f"curl upload failed (code={proc.returncode}): {err}")
-    return json.loads(proc.stdout) if proc.stdout.strip() else {}
-
-
 def _upload_via_http_client(upload_path: str, archive_path: Path, token: str) -> dict[str, Any]:
     file_size = archive_path.stat().st_size
     conn = http.client.HTTPSConnection(UPLOAD_HOST, timeout=900)
@@ -215,18 +199,13 @@ def upload_asset(
 
     encoded_name = urllib.parse.quote(asset_name)
     upload_path = f"/repos/{repo}/releases/{release_id}/assets?name={encoded_name}"
-    upload_url = f"https://{UPLOAD_HOST}{upload_path}"
-    use_curl = shutil.which("curl") is not None
 
     backoffs = (5, 15, 30)
     last_exc: Exception | None = None
     for attempt in range(1, max(1, retries) + 1):
         try:
-            print(f"[Backup] Uploading '{asset_name}' lên {repo}@{tag} (lần {attempt}/{retries})...", flush=True)
-            if use_curl:
-                resp = _upload_via_curl(upload_url, archive_path, token)
-            else:
-                resp = _upload_via_http_client(upload_path, archive_path, token)
+            print(f"[Backup] Uploading '{asset_name}' lên {repo}@{tag} (stream 1MB chunks, lần {attempt}/{retries})...", flush=True)
+            resp = _upload_via_http_client(upload_path, archive_path, token)
             dl_url = str(resp.get("browser_download_url") or "")
             print(f"[Backup] THÀNH CÔNG: {dl_url or asset_name}", flush=True)
             return dl_url

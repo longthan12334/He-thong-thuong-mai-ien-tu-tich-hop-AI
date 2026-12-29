@@ -25,6 +25,7 @@ import hashlib
 import inspect
 import json
 import os
+import shutil
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -90,6 +91,61 @@ def validate_inputs(sft_path: Path, dpo_path: Path) -> dict[str, object]:
         "dpoCount": dpo_count,
         "dpoSha256": _sha256(dpo_path),
     }
+
+
+def _save_flat_fp16_adapter(
+    model: Any,
+    tokenizer: Any,
+    out_dir: Path,
+    remove_ref: bool = False,
+) -> None:
+    """Xóa adapter 'ref' (nếu có), ép LoRA 'default' về float16 (~525 MB thay vì ~1.1 GB fp32),
+    và đảm bảo adapter_config.json nằm phẳng ngay trong `out_dir` để vLLM nạp trực tiếp."""
+    import torch
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if remove_ref:
+        if hasattr(model, "set_adapter"):
+            try:
+                model.set_adapter("default")
+            except Exception:
+                pass
+        if hasattr(model, "delete_adapter"):
+            try:
+                model.delete_adapter("ref")
+            except Exception:
+                pass
+
+    for name, param in model.named_parameters():
+        if ("lora_" in name) and param.requires_grad and param.dtype == torch.float32:
+            param.data = param.data.to(torch.float16)
+
+    saved_selected = False
+    if hasattr(model, "save_pretrained"):
+        try:
+            model.save_pretrained(str(out_dir), selected_adapters=["default"])
+            saved_selected = True
+        except TypeError:
+            pass
+        if not saved_selected:
+            model.save_pretrained(str(out_dir))
+    tokenizer.save_pretrained(str(out_dir))
+
+    ref_dir = out_dir / "ref"
+    if ref_dir.exists():
+        shutil.rmtree(ref_dir, ignore_errors=True)
+
+    nested_default = out_dir / "default"
+    if not (out_dir / "adapter_config.json").exists() and (nested_default / "adapter_config.json").exists():
+        for child in nested_default.iterdir():
+            target = out_dir / child.name
+            if target.exists():
+                if target.is_dir():
+                    shutil.rmtree(target)
+                else:
+                    target.unlink()
+            shutil.move(str(child), str(target))
+        shutil.rmtree(nested_default, ignore_errors=True)
 
 
 def _prepare_t4_trainable_dtypes(model: Any) -> None:
@@ -529,8 +585,7 @@ def run_training_kaggle(
             )
         )
         sft_trainer.train()
-        sft_trainer.save_model(str(sft_out))
-        tokenizer.save_pretrained(str(sft_out))
+        _save_flat_fp16_adapter(sft_trainer.model, tokenizer, sft_out, remove_ref=False)
         if gh_token:
             try:
                 backup_paths([sft_out], "stage1_sft_lora.tar.gz", repo=gh_repo, exclude_checkpoints=True)
@@ -573,9 +628,9 @@ def run_training_kaggle(
         if ref_source is not None and supports_ref_adapter:
             model.load_adapter(str(ref_source), adapter_name="ref", is_trainable=False)
             model.set_adapter("default")
-            _prepare_t4_trainable_dtypes(model)
             loaded_ref_adapter = True
             print(f"Loaded frozen DPO reference adapter from: {ref_source}", flush=True)
+        _prepare_t4_trainable_dtypes(model)
 
         dpo_kwargs: dict[str, Any] = {
             "output_dir": str(dpo_out),
@@ -631,15 +686,8 @@ def run_training_kaggle(
         finally:
             hook_handle.remove()
 
-        # QUAN TRỌNG: xóa adapter 'ref' trước khi lưu để adapter_config.json nằm phẳng tại stage2_dpo_lora/ (vLLM tương thích)
-        if loaded_ref_adapter and hasattr(model, "delete_adapter"):
-            try:
-                model.set_adapter("default")
-                model.delete_adapter("ref")
-            except Exception:
-                pass
-        dpo_trainer.save_model(str(dpo_out))
-        tokenizer.save_pretrained(str(dpo_out))
+        # QUAN TRỌNG: xóa adapter 'ref', ép LoRA về float16 (~525 MB) và giữ phẳng adapter_config.json cho vLLM
+        _save_flat_fp16_adapter(dpo_trainer.model, tokenizer, dpo_out, remove_ref=loaded_ref_adapter)
         if manifest is not None:
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / "weights_manifest.json").write_text(
