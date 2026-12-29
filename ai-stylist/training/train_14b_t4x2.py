@@ -104,6 +104,24 @@ def _prepare_t4_trainable_dtypes(model: Any) -> None:
             param.data = param.data.to(torch.float16)
 
 
+def _align_logits_to_input_device_hook(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any], output: Any) -> Any:
+    """Vá lỗi DPOTrainer multi-GPU (`cuda:1` vs `cuda:0` ở `per_token_entropy * mask`).
+    Khi dùng `device_map='auto'`, `lm_head` nằm trên `cuda:1` nên `logits` trả về ở `cuda:1`
+    trong khi `labels`/`mask` nằm trên `cuda:0`. Chuyển `logits` về `input_ids.device` có giữ gradient."""
+    inp = kwargs.get("input_ids")
+    if inp is None and args:
+        inp = args[0]
+    target_device = getattr(inp, "device", None)
+    if target_device is None:
+        return output
+    if hasattr(output, "logits") and output.logits is not None and output.logits.device != target_device:
+        output.logits = output.logits.to(target_device)
+        return output
+    if isinstance(output, tuple) and output and hasattr(output[0], "device") and output[0].device != target_device:
+        return (output[0].to(target_device),) + output[1:]
+    return output
+
+
 def _normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Loại bỏ key None (do Arrow/JSONL) và chuẩn hóa tool_calls.arguments sang dict cho apply_chat_template."""
     cleaned: list[dict[str, Any]] = []
@@ -375,9 +393,9 @@ def run_training_kaggle(
     )
 
     n_gpus = torch.cuda.device_count()
-    # Chừa ~2GB dư trên GPU cuối (nơi đặt lm_head + fp32 logits cross-entropy) để tránh OOM trên 2x T4
+    # Cân bằng VRAM trên 2x T4: chừa dư cả GPU 0 (nơi DPO gom logits/entropy/loss) lẫn GPU cuối (lm_head)
     max_memory = (
-        {i: ("13500MiB" if i < n_gpus - 1 else "11500MiB") for i in range(n_gpus)}
+        {i: ("11500MiB" if i == 0 else "12000MiB") for i in range(n_gpus)}
         if n_gpus > 1
         else None
     )
@@ -509,8 +527,10 @@ def run_training_kaggle(
             ref_source = resume_adapter
 
         loaded_ref_adapter = False
-        dpo_sig_params = inspect.signature(DPOConfig.__init__).parameters
-        if ref_source is not None and "ref_adapter_name" in dpo_sig_params:
+        dpo_cfg_params = inspect.signature(DPOConfig.__init__).parameters
+        dpo_trainer_params = inspect.signature(DPOTrainer.__init__).parameters
+        supports_ref_adapter = ("ref_adapter_name" in dpo_cfg_params) or ("ref_adapter_name" in dpo_trainer_params)
+        if ref_source is not None and supports_ref_adapter:
             model.load_adapter(str(ref_source), adapter_name="ref", is_trainable=False)
             model.set_adapter("default")
             _prepare_t4_trainable_dtypes(model)
@@ -550,21 +570,26 @@ def run_training_kaggle(
             dpo_kwargs["ref_adapter_name"] = "ref"
 
         dpo_cfg = DPOConfig(**_filter_kwargs(DPOConfig, dpo_kwargs))
-        dpo_trainer = DPOTrainer(
-            **_filter_kwargs(
-                DPOTrainer,
-                {
-                    "model": model,
-                    "ref_model": None,
-                    "args": dpo_cfg,
-                    "train_dataset": dpo_train,
-                    "eval_dataset": dpo_eval,
-                    "processing_class": tokenizer,
-                    "tokenizer": tokenizer,
-                },
-            )
-        )
-        dpo_trainer.train()
+        trainer_kwargs: dict[str, Any] = {
+            "model": model,
+            "ref_model": None,
+            "args": dpo_cfg,
+            "train_dataset": dpo_train,
+            "eval_dataset": dpo_eval,
+            "processing_class": tokenizer,
+            "tokenizer": tokenizer,
+        }
+        if loaded_ref_adapter:
+            trainer_kwargs["model_adapter_name"] = "default"
+            trainer_kwargs["ref_adapter_name"] = "ref"
+        dpo_trainer = DPOTrainer(**_filter_kwargs(DPOTrainer, trainer_kwargs))
+
+        # Căn chỉnh logits về cuda:0 (input_ids.device) để tránh lỗi cuda:1 vs cuda:0 trong DPOTrainer._compute_loss
+        hook_handle = model.register_forward_hook(_align_logits_to_input_device_hook, with_kwargs=True)
+        try:
+            dpo_trainer.train()
+        finally:
+            hook_handle.remove()
 
         # QUAN TRỌNG: xóa adapter 'ref' trước khi lưu để adapter_config.json nằm phẳng tại stage2_dpo_lora/ (vLLM tương thích)
         if loaded_ref_adapter and hasattr(model, "delete_adapter"):

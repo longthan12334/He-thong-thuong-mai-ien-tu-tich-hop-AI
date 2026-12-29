@@ -143,6 +143,23 @@ def cmd_train(
     sft_p = Path(sft_path)
     dpo_p = Path(dpo_path)
     distilled_default = ROOT_DIR / "data" / "stylist_sft_distilled.jsonl"
+    dpo_distilled_default = ROOT_DIR / "data" / "stylist_dpo_distilled.jsonl"
+
+    # Nếu đang ở phiên Kaggle mới chưa có dữ liệu distilled -> tự khôi phục từ GitHub Release
+    if stage in ("dpo", "both") and not dpo_p.exists() and dpo_p.resolve() == dpo_distilled_default.resolve():
+        sys.path.insert(0, str(ROOT_DIR / "serving"))
+        from upload_github_release import restore_asset
+
+        restore_asset("distilled_and_bge.tar.gz", ROOT_DIR / "data")
+
+    # Nếu chạy DPO (resume) ở phiên Kaggle mới chưa có stage1_sft_lora -> tự khôi phục từ GitHub Release
+    if resume:
+        resume_p = Path(resume)
+        if not (resume_p / "adapter_config.json").exists():
+            sys.path.insert(0, str(ROOT_DIR / "serving"))
+            from upload_github_release import restore_asset
+
+            restore_asset("stage1_sft_lora.tar.gz", Path(out_dir))
 
     if not sft_p.exists():
         print(f"[Fallback] Không thấy {sft_p}, dùng {sft_v2}", flush=True)
@@ -206,6 +223,11 @@ def cmd_serve(adapter_dir: str, port: int = 8000) -> None:
     if not api_key:
         raise RuntimeError("Bắt buộc đặt biến môi trường STYLIST_LLM_API_KEY (từ Kaggle Secrets) trước khi mở Cloudflare Tunnel!")
     adapter_cfg = Path(adapter_dir) / "adapter_config.json"
+    if not adapter_cfg.exists():
+        sys.path.insert(0, str(ROOT_DIR / "serving"))
+        from upload_github_release import restore_asset
+
+        restore_asset("stage2_dpo_lora.tar.gz", Path(adapter_dir).parent)
     if not adapter_cfg.exists():
         raise FileNotFoundError(f"Không tìm thấy adapter_config.json tại {adapter_dir} — kiểm tra lại bước train/giải nén!")
 
