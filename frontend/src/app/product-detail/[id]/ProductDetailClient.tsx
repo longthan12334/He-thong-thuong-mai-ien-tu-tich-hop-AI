@@ -72,6 +72,7 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
   const [notFound, setNotFound] = useState(false);
 
   const [activeImage, setActiveImage] = useState('');
+  const [brokenImages, setBrokenImages] = useState<string[]>([]);
   const [activeColor, setActiveColor] = useState('');
   const [activeSize, setActiveSize] = useState('');
   const [qty, setQty] = useState(1);
@@ -102,6 +103,7 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
         if (!mounted) return;
         setProduct(p);
         const opts = getProductOptions(p.variants);
+        setBrokenImages([]);
         setActiveImage(p.galleryUrls?.[0] || p.imageUrl || FALLBACK_IMAGE);
         setActiveColor(opts.colors.find((c) => c.stock > 0)?.value || opts.colors[0]?.value || '');
         setActiveSize('');
@@ -192,12 +194,30 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
     [product, activeSize, activeColor]
   );
 
+  const markImageBroken = useCallback((src: string) => {
+    if (!src || src === FALLBACK_IMAGE) return;
+    setBrokenImages((prev) => (prev.includes(src) ? prev : [...prev, src]));
+  }, []);
+
   const gallery = useMemo(() => {
     if (!product) return [];
-    const list = [...(product.galleryUrls || [])];
-    if (product.imageUrl && !list.includes(product.imageUrl)) list.unshift(product.imageUrl);
-    return list.length > 0 ? list : [FALLBACK_IMAGE];
-  }, [product]);
+    const raw = Array.from(
+      new Set(
+        [
+          ...(product.imageUrl ? [product.imageUrl] : []),
+          ...(product.galleryUrls || []),
+        ].filter(Boolean)
+      )
+    );
+    const valid = raw.filter((u) => !brokenImages.includes(u));
+    return valid.length > 0 ? valid : [FALLBACK_IMAGE];
+  }, [product, brokenImages]);
+
+  useEffect(() => {
+    if (gallery.length > 0 && (!activeImage || brokenImages.includes(activeImage))) {
+      setActiveImage(gallery[0]);
+    }
+  }, [gallery, activeImage, brokenImages]);
 
   const related = useMemo(
     () => (product ? similarProducts(catalog, product, 4) : []),
@@ -477,9 +497,7 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
                 <img
                   src={src}
                   alt={`${product.name} - góc ${i + 1}`}
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
-                  }}
+                  onError={() => markImageBroken(src)}
                 />
               </div>
             ))}
@@ -492,8 +510,8 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
               id="main-product-img"
               src={activeImage || FALLBACK_IMAGE}
               alt={product.name}
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
+              onError={() => {
+                if (activeImage && activeImage !== FALLBACK_IMAGE) markImageBroken(activeImage);
               }}
             />
             <button
@@ -1005,10 +1023,6 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
       <section className="reviews-section-wrapper" id="reviews-anchor">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 28 }}>
           <h2 className="reviews-section-header" style={{ margin: 0 }}>Đánh Giá & Nhận Xét Từ Khách Hàng</h2>
-          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-            100% Đánh giá từ người mua hàng thực tế đã xác thực
-          </span>
         </div>
 
         <div className="reviews-breakdown-grid">
@@ -1427,7 +1441,14 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
       {/* Lightbox xem ảnh lớn */}
       <Modal isOpen={isZoomOpen} onClose={() => setIsZoomOpen(false)} size="xl" title={product.name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={activeImage || FALLBACK_IMAGE} alt={product.name} className="customer-zoom-img" />
+        <img
+          src={activeImage || FALLBACK_IMAGE}
+          alt={product.name}
+          className="customer-zoom-img"
+          onError={() => {
+            if (activeImage && activeImage !== FALLBACK_IMAGE) markImageBroken(activeImage);
+          }}
+        />
         <div className="customer-zoom-thumbs">
           {gallery.map((src, i) => (
             <button
@@ -1437,7 +1458,11 @@ export default function ProductDetailClient({ initialProductId }: { initialProdu
               onClick={() => setActiveImage(src)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`Ảnh ${i + 1}`} />
+              <img
+                src={src}
+                alt={`Ảnh ${i + 1}`}
+                onError={() => markImageBroken(src)}
+              />
             </button>
           ))}
         </div>
