@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aethelgard AI Stylist</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-nav">
+    <a class="brand-link" href="/">
+      <span class="brand-mark">Æ</span>
+      <span class="brand-text">
+        <strong>Aethelgard</strong>
+        <span>AI Stylist Studio</span>
+      </span>
+    </a>
+    <nav class="nav-pills">
+      <a class="nav-pill active" href="/">AI Stylist</a>
+      <a class="nav-pill" href="/cloud">Kết nối Cloud</a>
+    </nav>
+  </header>
+
+  <main class="page-wrap">
+    <div class="context-bar">
+      <div class="search-wrap" id="searchWrap">
+        <input id="searchInput" class="search-input" placeholder="Tìm sản phẩm đang xem (blazer, rick owens, summit, lano...)" autocomplete="off" />
+        <div id="searchDD" class="search-dd hidden"></div>
+      </div>
+    </div>
+
+    <div class="ai-shell">
+      <div class="studio">
+        <aside class="outfit-panel" id="outfitPanel"></aside>
+
+        <section class="chat-panel">
+          <div class="topbar">
+            <div class="topbar-left">
+              <span class="eyebrow">Aethelgard · AI Stylist</span>
+              <h1 class="title">Trợ Lý Phối Đồ Cá Nhân</h1>
+              <p class="subtitle">Tư vấn phong cách riêng và hoàn thiện trọn bộ trang phục từ kho hàng sẵn có.</p>
+            </div>
+            <div class="top-actions">
+              <button type="button" id="profileBtn" class="profile-btn is-reveal">
+                <span class="reveal-text" id="profileBtnText" data-text="Cho tôi hiểu bạn hơn">Cho tôi hiểu bạn hơn</span>
+              </button>
+              <button type="button" id="cartToggleBtn" class="pill-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+                <span>Giỏ hàng</span>
+                <span class="cart-badge" id="cartCount">0</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Popover nổi 2 chiều -->
+          <div id="profilePopover" class="popover-wrap closed" aria-hidden="true"></div>
+
+          <div id="toastBox" class="toast-msg hidden"></div>
+          <div id="overlayArea"></div>
+          <div id="chatScroll" class="chat-scroll"></div>
+
+          <div id="chipsRow" class="chips-row"></div>
+          <form id="chatForm" class="input-row">
+            <input id="chatInput" class="chat-input" placeholder="Mô tả dịp mặc, phong cách, ngân sách hoặc size mong muốn..." autocomplete="off" />
+            <button type="submit" id="sendBtn" class="btn-primary">Gửi</button>
+          </form>
+        </section>
+      </div>
+
+      <div class="dash-wrap">
+        <div id="levelDash" class="level-dash" role="status" aria-label="Trạng thái: Chế độ cơ bản" title="Chế độ cơ bản"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    const PROFILE_KEY = 'aethelgard_style_profile_v1';
+    const CART_KEY = 'aethelgard_standalone_cart_v1';
+    const CHIPS_FIRST = ['Đi làm văn phòng thanh lịch', 'Dạo phố cuối tuần năng động', 'Dự tiệc cưới ngoài trời', 'Hẹn hò buổi tối'];
+    const CHIPS_NEXT = ['Giảm ngân sách mỗi món dưới 15 triệu', 'Kiểm tra các món vừa gợi ý còn size M không?', 'Đổi sang phong cách tối giản hơn', 'Thêm phụ kiện tạo điểm nhấn'];
+    const SLOTS = [
+      [1, 'Giày dép', 'Gợi ý thêm giày dép phù hợp với set đồ hiện tại.'],
+      [2, 'Trang phục', 'Gợi ý thêm trang phục phù hợp với set đồ hiện tại.'],
+      [3, 'Túi xách', 'Gợi ý thêm túi xách phối cùng set đồ hiện tại.'],
+      [4, 'Kính mát', 'Gợi ý thêm kính mát phối cùng set đồ hiện tại.'],
+      [5, 'Phụ kiện', 'Gợi ý thêm phụ kiện tạo điểm nhấn cho set đồ hiện tại.'],
+      [6, 'Trang sức', 'Gợi ý thêm trang sức tinh tế phối cùng set đồ hiện tại.'],
+    ];
+    const STYLE_LABELS = { minimal: 'Tối giản', office: 'Công sở', street: 'Đường phố', classic: 'Cổ điển', evening: 'Tiệc tối' };
+    const FIT_LABELS = { slim: 'Ôm gọn', regular: 'Vừa vặn', relaxed: 'Rộng thoải mái' };
+    const BUDGET_LABELS = { '': 'Không giới hạn', under10: 'Dưới 10tr', '10to25': '10–25tr', over25: 'Trên 25tr' };
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtVnd = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + ' đ';
+    const fmtVar = (s, c) => [c, s ? 'Size ' + s : ''].filter(Boolean).join(' · ') || 'Tiêu chuẩn';
+
+    const emptyProfile = () => ({ gender: '', height_cm: null, weight_kg: null, fit_pref: '', styles: [], budget_tier: '' });
+    const loadJson = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
+    const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+    const state = {
+      sessionId: 'web-' + Math.random().toString(36).slice(2, 10),
+      anchorId: Number(new URLSearchParams(location.search).get('productId') || '13804') || 13804,
+      anchor: null,
+      anchorSize: '',
+      anchorColor: '',
+      starterLabel: 'Bộ sưu tập gợi ý',
+      starterPicks: [],
+      hiddenMore: 0,
+      expandAll: false,
+      outfitItems: [],
+      cartItems: loadJson(CART_KEY, []),
+      turns: [],
+      constraints: {},
+      swappedIds: [],
+      profile: { ...emptyProfile(), ...loadJson(PROFILE_KEY, {}) },
+      draftProfile: emptyProfile(),
+      profileOpen: false,
+      cartOpen: false,
+      checkoutOpen: false,
+      detail: null,
+      picker: null,
+      sending: false,
+      level2Online: false,
+    };
+
+    const isProfEmpty = (p) => !p.gender && !p.height_cm && !p.weight_kg && !p.fit_pref && !(p.styles || []).length && !p.budget_tier;
+    const profBadge = (p) => {
+      if (isProfEmpty(p)) return 'Cho tôi hiểu bạn hơn';
+      const out = [];
+      if (p.gender === 'F') out.push('Nữ');
+      else if (p.gender === 'M') out.push('Nam');
+      if (p.height_cm) out.push(p.height_cm >= 100 ? Math.floor(p.height_cm / 100) + 'm' + String(p.height_cm % 100).padStart(2, '0') : p.height_cm + 'cm');
+      if (p.weight_kg) out.push(p.weight_kg + 'kg');
+      if (p.styles && p.styles.length) out.push(STYLE_LABELS[p.styles[0]] || p.styles[0]);
+      else if (p.fit_pref) out.push(FIT_LABELS[p.fit_pref] || '');
+      else if (p.budget_tier) out.push(BUDGET_LABELS[p.budget_tier] || '');
+      return out.filter(Boolean).slice(0, 4).join(' · ') || 'Hồ sơ của bạn';
+    };
+
+    const estSize = (p) => {
+      const hOk = p.height_cm >= 130 && p.height_cm <= 215;
+      const wOk = p.weight_kg >= 30 && p.weight_kg <= 160;
+      if (!hOk && !wOk) return null;
+      const g = (p.gender === 'M' || p.gender === 'F') ? p.gender : ((state.anchor && state.anchor.gender) === 'M' ? 'M' : 'F');
+      const h = p.height_cm || 0, w = p.weight_kg || 0;
+      const hIdx = g === 'M' ? (h < 167 ? 0 : h < 173 ? 1 : h < 179 ? 2 : 3) : (h < 156 ? 0 : h < 162 ? 1 : h < 168 ? 2 : 3);
+      const wIdx = g === 'M' ? (w < 58 ? 0 : w < 67 ? 1 : w < 76 ? 2 : 3) : (w < 48 ? 0 : w < 55 ? 1 : w < 62 ? 2 : 3);
+      let idx = (hOk && wOk) ? Math.round(0.4 * hIdx + 0.6 * wIdx) : (wOk ? wIdx : hIdx);
+      const bmi = (hOk && wOk) ? w / Math.pow(h / 100, 2) : null;
+      if (p.fit_pref === 'relaxed' && idx < 3) idx++;
+      else if (p.fit_pref === 'slim' && idx > 0 && (bmi === null || bmi < 24.5)) idx--;
+      const size = ['S', 'M', 'L', 'XL'][Math.max(0, Math.min(3, idx))];
+      let note = 'dễ phối nhiều phom dáng';
+      if (bmi !== null && bmi >= 24) note = 'ưu tiên phom đứng dáng, gọn vai';
+      else if ((g === 'M' && hOk && h < 168) || (g === 'F' && hOk && h < 160)) note = 'ưu tiên phom gọn, tôn chiều cao';
+      else if ((g === 'M' && hOk && h >= 178) || (g === 'F' && hOk && h >= 169)) note = 'hợp dáng dài, layering hoặc phom rộng';
+      return { size, note };
+    };
+
+    const toast = (msg) => {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => box.classList.add('hidden'), 3200);
+    };
+
+    const api = async (path, body) => {
+      const opt = body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+      const r = await fetch(path, opt);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    };
+
+    const setLevelDash = (on) => {
+      state.level2Online = Boolean(on);
+      const el = document.getElementById('levelDash');
+      el.className = 'level-dash' + (state.level2Online ? ' is-online' : '');
+      const lbl = state.level2Online ? 'Trạng thái: Đang bật chế độ nâng cao' : 'Trạng thái: Chế độ cơ bản';
+      el.setAttribute('aria-label', lbl);
+      el.setAttribute('title', lbl);
+    };
+
+    const addCart = (p, size, color) => {
+      const key = p.id + '|' + size + '|' + color;
+      const ex = state.cartItems.find((x) => x.key === key);
+      if (ex) ex.qty += 1;
+      else state.cartItems.push({ key, id: p.id, name: p.name, basePrice: p.basePrice, imageUrl: p.imageUrl, size, color, qty: 1 });
+      saveJson(CART_KEY, state.cartItems);
+      renderCartBadge();
+    };
+
+    const upsertOutfit = (p, size, color) => {
+      if (p.id === state.anchorId) { state.anchorSize = size; state.anchorColor = color; return; }
+      const idx = state.outfitItems.findIndex((x) => x.id === p.id);
+      const entry = { ...p, size, color };
+      if (idx >= 0) state.outfitItems[idx] = entry;
+      else state.outfitItems.push(entry);
+    };
+
+    const renderCartBadge = () => {
+      document.getElementById('cartCount').textContent = state.cartItems.reduce((s, c) => s + (c.qty || 1), 0);
+    };
+
+    const renderProfileBtn = () => {
+      const btn = document.getElementById('profileBtn');
+      const txt = document.getElementById('profileBtnText');
+      const lbl = profBadge(state.profile);
+      btn.className = 'profile-btn ' + (isProfEmpty(state.profile) ? 'is-reveal' : 'is-saved');
+      txt.textContent = lbl;
+      txt.setAttribute('data-text', lbl);
+    };
+
+    const renderPopover = () => {
+      const wrap = document.getElementById('profilePopover');
+      wrap.className = 'popover-wrap ' + (state.profileOpen ? 'open' : 'closed');
+      wrap.setAttribute('aria-hidden', state.profileOpen ? 'false' : 'true');
+      const dp = state.draftProfile;
+      const sz = estSize(dp);
+      const pill = (grp, val, lbl, active) =>
+        `<button type="button" class="prof-pill${active ? ' active' : ''}" data-ppick="${grp}" data-pval="${val}">${lbl}</button>`;
+      wrap.innerHTML = `<div class="popover-card">
+        <div class="prof-head">
+          <div><div class="prof-title">Cho tôi hiểu bạn hơn</div><div class="prof-sub">Tùy chọn — giúp gợi ý sát phom dáng hơn, không bắt buộc</div></div>
+          <button type="button" class="icon-close" data-act="close_profile">×</button>
+        </div>
+        <div><span class="prof-label">Giới tính ưu tiên</span><div class="prof-pills">
+          ${pill('gender', '', 'Theo sản phẩm', !dp.gender)}${pill('gender', 'F', 'Nữ', dp.gender === 'F')}${pill('gender', 'M', 'Nam', dp.gender === 'M')}
+        </div></div>
+        <div class="prof-grid2">
+          <div><label class="prof-label">Chiều cao (cm)</label><input class="prof-input" type="number" min="130" max="215" placeholder="VD: 158" value="${dp.height_cm ?? ''}" data-pinput="height_cm" /></div>
+          <div><label class="prof-label">Cân nặng (kg)</label><input class="prof-input" type="number" min="30" max="160" placeholder="VD: 48" value="${dp.weight_kg ?? ''}" data-pinput="weight_kg" /></div>
+        </div>
+        <div id="sizePreview" class="size-preview${sz ? ' has-size' : ''}">${sz ? `Size quần áo gợi ý: ${sz.size} (tham khảo · kiểu Á) — ${sz.note}` : 'Nhập chiều cao hoặc cân nặng để xem size kiểu Á (không bắt buộc).'}</div>
+        <div><span class="prof-label">Độ ôm mong muốn (áp dụng cho quần áo)</span><div class="prof-pills">
+          ${Object.entries(FIT_LABELS).map(([k, v]) => pill('fit_pref', k, v, dp.fit_pref === k)).join('')}
+        </div></div>
+        <div><span class="prof-label">Phong cách yêu thích</span><div class="prof-pills">
+          ${Object.entries(STYLE_LABELS).map(([k, v]) => pill('styles', k, v, (dp.styles || []).includes(k))).join('')}
+        </div></div>
+        <div><span class="prof-label">Ngân sách quen thuộc</span><div class="prof-pills">
+          ${Object.entries(BUDGET_LABELS).map(([k, v]) => pill('budget_tier', k, v, dp.budget_tier === k)).join('')}
+        </div></div>
+        <div class="prof-actions">
+          <button type="button" class="link-btn danger" data-act="clear_profile">Xóa thông số</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-secondary" data-act="close_profile" style="padding:5px 12px;">Để sau</button>
+            <button type="button" class="btn-primary" data-act="save_profile" style="padding:5px 14px;">Áp dụng</button>
+          </div>
+        </div>
+      </div>`;
+    };
+
+    const renderOutfit = () => {
+      const a = state.anchor;
+      const used = new Set([...(a ? [a.categoryId] : []), ...state.outfitItems.map((x) => x.categoryId)]);
+      const totalCount = (a ? 1 : 0) + state.outfitItems.length;
+      const totalPrice = (a ? a.basePrice : 0) + state.outfitItems.reduce((s, x) => s + x.basePrice, 0);
+      const anchorHtml = a ? `<div class="outfit-item is-anchor">
+        <img src="${esc(a.imageUrl)}" data-act="open_detail" data-pid="${a.id}" alt="" />
+        <div class="outfit-info">
+          <div class="outfit-tag">Trang phục chính</div>
+          <div class="outfit-name" data-act="open_detail" data-pid="${a.id}">${esc(a.name)}</div>
+          <div class="outfit-variant">${esc(fmtVar(state.anchorSize, state.anchorColor))}</div>
+          <div class="outfit-price">${fmtVnd(a.basePrice)}</div>
+        </div>
+        <button type="button" class="link-btn" data-act="open_picker" data-mode="anchor" data-pid="${a.id}">Chọn size</button>
+      </div>` : '';
+      const rowsHtml = state.outfitItems.length ? state.outfitItems.map((it, idx) => `<div class="outfit-item">
+        <img src="${esc(it.imageUrl)}" data-act="open_detail" data-pid="${it.id}" alt="" />
+        <div class="outfit-info">
+          <div class="outfit-tag">${esc(it.categoryName || 'Phối kèm')}</div>
+          <div class="outfit-name" data-act="open_detail" data-pid="${it.id}">${esc(it.name)}</div>
+          <div class="outfit-variant">${esc(fmtVar(it.size, it.color))}</div>
+          <div class="outfit-price">${fmtVnd(it.basePrice)}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
+          <button type="button" class="icon-close" data-act="remove_outfit" data-idx="${idx}">×</button>
+          <button type="button" class="link-btn" data-act="open_picker" data-mode="outfit" data-pid="${it.id}">Đổi size</button>
+        </div>
+      </div>`).join('') : `<div class="outfit-empty">Di chuột vào sản phẩm gợi ý bên phải và chọn <strong>Vào bộ đồ</strong> để ghép vào set trang phục của bạn.</div>`;
+
+      const missing = SLOTS.filter(([cid]) => !used.has(cid)).slice(0, 3);
+      document.getElementById('outfitPanel').innerHTML = `
+        <div class="outfit-head"><h3>Hoàn Thiện Bộ Đồ</h3><span class="count-pill">${totalCount} món</span></div>
+        <div class="outfit-list">${anchorHtml}${rowsHtml}</div>
+        ${missing.length ? `<div class="slots-box"><div class="slots-title">Mảnh ghép còn thiếu</div><div class="slots-list">
+          ${missing.map(([, l, pr]) => `<button type="button" class="slot-btn" data-act="send_prompt" data-prompt="${esc(pr)}">Tìm ${esc(l)}</button>`).join('')}
+        </div></div>` : ''}
+        <div class="outfit-footer">
+          <div class="total-row"><span>Tổng trọn bộ (${totalCount} món)</span><strong>${fmtVnd(totalPrice)}</strong></div>
+          <button type="button" class="btn-primary btn-full" data-act="checkout_outfit">Đặt hàng ngay</button>
+          <button type="button" class="btn-secondary btn-full" data-act="add_all_outfit">Thêm trọn bộ vào giỏ</button>
+        </div>`;
+    };
+
+    const findProduct = (pid) => {
+      if (state.anchor && state.anchor.id === pid) return state.anchor;
+      const s = state.starterPicks.find((x) => x.id === pid);
+      if (s) return s;
+      const o = state.outfitItems.find((x) => x.id === pid);
+      if (o) return o;
+      for (const t of state.turns) {
+        const f = (t.picks || []).find((x) => x.id === pid);
+        if (f) return f;
+      }
+      return null;
+    };
+
+    const renderCards = (picks, turnIdx) => {
+      const oIds = new Set(state.outfitItems.map((x) => x.id));
+      return `<div class="cards-grid">${picks.map((p, i) => {
+        const added = oIds.has(p.id);
+        return `<div class="card" style="animation-delay:${0.04 + i * 0.045}s">
+          <div class="card-media" data-act="open_detail" data-pid="${p.id}">
+            <img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" />
+            <div class="card-overlay">
+              <button type="button" class="ov-btn" data-act="open_picker" data-mode="cart" data-pid="${p.id}">Thêm giỏ</button>
+              <button type="button" class="ov-btn outfit${added ? ' added' : ''}" data-act="open_picker" data-mode="outfit" data-pid="${p.id}">${added ? 'Đã trong bộ' : 'Vào bộ đồ'}</button>
+            </div>
+          </div>
+          <div class="card-body" data-act="open_detail" data-pid="${p.id}">
+            <div class="card-top">
+              <span class="card-cat">${esc(p.categoryName || 'Phối kèm')}</span>
+              <button type="button" class="swap-btn" data-act="swap_pick" data-pid="${p.id}" data-tidx="${turnIdx}">Đổi</button>
+            </div>
+            <div class="card-name">${esc(p.name)}</div>
+            ${p.matchReason ? `<div class="card-reason">${esc(p.matchReason)}</div>` : ''}
+            <div class="card-price">${fmtVnd(p.basePrice)}</div>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    };
+
+    const renderOverlay = () => {
+      const area = document.getElementById('overlayArea');
+      if (state.detail) {
+        const d = state.detail;
+        const opts = d.options || { colors: [], sizes: [] };
+        const oIds = new Set(state.outfitItems.map((x) => x.id));
+        area.innerHTML = `<div class="inline-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f5f9;padding-bottom:8px;">
+            <button type="button" class="pill-btn" data-act="close_detail">← Quay lại hội thoại</button>
+            <span style="font-size:11.5px;font-weight:700;color:#64748b;">Còn ${d.stockQuantity ?? 0} sản phẩm</span>
+          </div>
+          <div class="detail-grid">
+            <div class="detail-media"><img src="${esc(d.imageUrl)}" alt="" /></div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:10px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#8571cc;">${esc(d.brand || 'Aethelgard')} · ${esc(d.categoryName || '')}</div>
+              <div style="font-size:1.05rem;font-weight:800;line-height:1.3;">${esc(d.name)}</div>
+              <div style="font-size:1.1rem;font-weight:800;color:#6d58b8;">${fmtVnd(d.basePrice)}</div>
+              <div style="font-size:12px;color:#64748b;line-height:1.5;max-height:68px;overflow-y:auto;">${esc(d.description || 'Thiết kế cao cấp từ bộ sưu tập tuyển chọn tại Aethelgard Mall.')}</div>
+              ${opts.colors.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${opts.colors.map((c) => `<button type="button" class="var-pill${d._selColor === c.value ? ' active' : ''}" data-dsel="color" data-val="${esc(c.value)}"${c.stock <= 0 ? ' disabled' : ''}>${esc(c.value)}</button>`).join('')}</div>` : ''}
+              ${opts.sizes.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${opts.sizes.map((s) => `<button type="button" class="var-pill${d._selSize === s.value ? ' active' : ''}" data-dsel="size" data-val="${esc(s.value)}"${s.stock <= 0 ? ' disabled' : ''}>${esc(s.value)}</button>`).join('')}</div>` : ''}
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
+                <button type="button" class="btn-primary" data-act="detail_order">Đặt hàng ngay</button>
+                <button type="button" class="btn-secondary" data-act="detail_cart">Thêm giỏ hàng</button>
+                <button type="button" class="pill-btn" data-act="detail_outfit">${oIds.has(d.id) ? 'Đã trong bộ đồ' : 'Vào bộ đồ'}</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+        return;
+      }
+      if (state.checkoutOpen) {
+        const lines = [...(state.anchor ? [{ ...state.anchor, size: state.anchorSize, color: state.anchorColor }] : []), ...state.outfitItems];
+        const sum = lines.reduce((s, l) => s + l.basePrice, 0);
+        area.innerHTML = `<div class="inline-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f5f9;padding-bottom:7px;font-weight:800;font-size:13px;">
+            <span>Xác nhận đặt hàng trọn bộ (${lines.length} món)</span>
+            <button type="button" class="icon-close" data-act="close_checkout">×</button>
+          </div>
+          ${lines.map((l) => `<div class="cart-row"><img src="${esc(l.imageUrl)}" alt="" /><div style="flex:1;min-width:0;"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(l.name)}</div><div style="font-size:10.5px;color:#64748b;">${esc(fmtVar(l.size, l.color))}</div></div><strong style="color:#6d58b8;">${fmtVnd(l.basePrice)}</strong></div>`).join('')}
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;">
+            <span style="font-size:12.5px;color:#475569;">Tổng thanh toán: <strong style="color:#6d58b8;font-size:15px;">${fmtVnd(sum)}</strong></span>
+            <div style="display:flex;gap:8px;"><button type="button" class="btn-secondary" data-act="close_checkout">Quay lại</button><button type="button" class="btn-primary" data-act="confirm_order">Xác nhận đặt hàng</button></div>
+          </div>
+        </div>`;
+        return;
+      }
+      if (state.cartOpen) {
+        const sum = state.cartItems.reduce((s, c) => s + c.basePrice * (c.qty || 1), 0);
+        area.innerHTML = `<div class="inline-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f1f5f9;padding-bottom:7px;font-weight:800;font-size:13px;">
+            <span>Giỏ hàng (${state.cartItems.reduce((s, c) => s + (c.qty || 1), 0)} món)</span>
+            <button type="button" class="icon-close" data-act="close_cart">×</button>
+          </div>
+          ${state.cartItems.length ? state.cartItems.map((c) => `<div class="cart-row"><img src="${esc(c.imageUrl)}" alt="" /><div style="flex:1;min-width:0;"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.name)}</div><div style="font-size:10.5px;color:#64748b;">${esc(fmtVar(c.size, c.color))} · SL: ${c.qty}</div></div><strong style="color:#6d58b8;">${fmtVnd(c.basePrice * c.qty)}</strong><button type="button" class="icon-close" data-act="remove_cart" data-key="${esc(c.key)}">×</button></div>`).join('') + `<div style="display:flex;justify-content:space-between;align-items:center;padding-top:9px;"><span style="font-size:12px;color:#475569;">Tạm tính: <strong style="color:#6d58b8;">${fmtVnd(sum)}</strong></span><button type="button" class="link-btn danger" data-act="clear_cart">Xóa giỏ</button></div>` : `<div style="font-size:12px;color:#64748b;padding:6px 0;">Giỏ hàng của bạn đang trống.</div>`}
+        </div>`;
+        return;
+      }
+      if (state.picker) {
+        const pk = state.picker;
+        const opts = pk.product.options || { colors: [], sizes: [] };
+        const titles = { cart: 'Chọn phiên bản — Thêm giỏ hàng', outfit: 'Chọn phiên bản — Hoàn thiện bộ đồ', anchor: 'Chọn phiên bản — Trang phục chính' };
+        area.innerHTML = `<div class="inline-panel">
+          <div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #f1f5f9;padding-bottom:8px;margin-bottom:8px;">
+            <img src="${esc(pk.product.imageUrl)}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:6px;background:#f8fafc;" />
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:10px;font-weight:800;color:#8571cc;text-transform:uppercase;">${titles[pk.mode]}</div>
+              <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pk.product.name)}</div>
+              <div style="font-weight:800;font-size:12px;color:#6d58b8;">${fmtVnd(pk.product.basePrice)}</div>
+            </div>
+            <button type="button" class="icon-close" data-act="close_picker">×</button>
+          </div>
+          ${opts.colors.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px;">${opts.colors.map((c) => `<button type="button" class="var-pill${pk.color === c.value ? ' active' : ''}" data-pksel="color" data-val="${esc(c.value)}"${c.stock <= 0 ? ' disabled' : ''}>${esc(c.value)}</button>`).join('')}</div>` : ''}
+          ${opts.sizes.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px;">${opts.sizes.map((s) => `<button type="button" class="var-pill${pk.size === s.value ? ' active' : ''}" data-pksel="size" data-val="${esc(s.value)}"${s.stock <= 0 ? ' disabled' : ''}>${esc(s.value)}</button>`).join('')}</div>` : ''}
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn-secondary" data-act="close_picker">Hủy</button>
+            <button type="button" class="btn-primary" data-act="confirm_picker">${pk.mode === 'cart' ? 'Thêm vào giỏ' : pk.mode === 'outfit' ? 'Thêm vào bộ đồ' : 'Lưu lựa chọn'}</button>
+          </div>
+        </div>`;
+        return;
+      }
+      area.innerHTML = '';
+    };
+
+    const renderChat = () => {
+      const box = document.getElementById('chatScroll');
+      box.classList.toggle('hidden', Boolean(state.detail || state.checkoutOpen));
+      if (!state.turns.length) {
+        box.innerHTML = `<div class="turn">
+          <div class="bubble-ai">Kính chào quý khách. Tôi là trợ lý phối đồ cá nhân tại <strong>Aethelgard Mall</strong>. Hãy chọn một dịp mặc bên dưới hoặc chia sẻ phong cách, ngân sách và kích thước mong muốn để nhận gợi ý phù hợp.</div>
+          <div class="section-label">${esc(state.starterLabel)}</div>
+          ${state.starterPicks.length ? renderCards(state.starterPicks, -1) : ''}
+          ${state.hiddenMore > 0 ? `<div><button type="button" class="slot-btn" data-act="expand_col">Xem thêm ${state.hiddenMore} món cùng dòng</button></div>` : ''}
+          ${state.expandAll && state.starterPicks.length > 6 ? `<div><button type="button" class="slot-btn" data-act="collapse_col">Thu gọn bộ sưu tập</button></div>` : ''}
+        </div>`;
+      } else {
+        box.innerHTML = state.turns.map((t, idx) => `<div class="turn">
+          <div class="bubble-user">${esc(t.query)}</div>
+          <div class="bubble-ai${t.isMaintenance ? ' maint' : ''}">${esc(t.advice)}</div>
+          ${t.picks && t.picks.length ? renderCards(t.picks, idx) : ''}
+        </div>`).join('') + (state.sending ? `<div class="bubble-ai"><span class="thinking"><span class="t-dot"></span><span class="t-dot" style="animation-delay:.16s"></span><span class="t-dot" style="animation-delay:.32s"></span>Đang phối đồ và kiểm tra tồn kho...</span></div>` : '');
+        box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+      }
+      const chips = state.turns.length ? CHIPS_NEXT : CHIPS_FIRST;
+      document.getElementById('chipsRow').innerHTML = chips.map((c) => `<button type="button" class="chip" data-act="send_prompt" data-prompt="${esc(c)}">${esc(c)}</button>`).join('');
+    };
+
+    const renderAll = () => {
+      renderProfileBtn();
+      renderCartBadge();
+      renderOutfit();
+      renderOverlay();
+      renderChat();
+    };
+
+    const loadStarter = async () => {
+      const res = await api('/api/ai/starter', { anchorId: state.anchorId, profile: state.profile, expandAll: state.expandAll });
+      state.anchor = res.anchor;
+      if (res.anchor && res.anchor.options) {
+        if (!state.anchorSize) state.anchorSize = res.anchor.options.default_size || '';
+        if (!state.anchorColor) state.anchorColor = res.anchor.options.default_color || '';
+      }
+      state.starterLabel = res.sectionLabel;
+      state.starterPicks = res.picks || [];
+      state.hiddenMore = res.hiddenMore || 0;
+      renderAll();
+    };
+
+    const sendChat = async (text) => {
+      const q = (text || '').trim();
+      if (!q || state.sending) return;
+      state.detail = null; state.checkoutOpen = false; state.picker = null; state.profileOpen = false;
+      renderPopover();
+      state.sending = true;
+      document.getElementById('chatInput').value = '';
+      document.getElementById('sendBtn').disabled = true;
+      renderAll();
+      try {
+        const res = await api('/api/ai/chat', { sessionId: state.sessionId, query: q, anchorId: state.anchorId, profile: state.profile });
+        setLevelDash(res.level2Online);
+        state.constraints = res.constraints || {};
+        state.turns.push({ query: q, advice: res.advice, picks: res.picks || [], isMaintenance: Boolean(res.isMaintenance) });
+      } catch {
+        state.turns.push({ query: q, advice: 'Hệ thống đang bảo trì, vui lòng quay lại sau.', picks: [], isMaintenance: true });
+      } finally {
+        state.sending = false;
+        document.getElementById('sendBtn').disabled = false;
+        renderAll();
+      }
+    };
+
+    document.getElementById('profileBtn').addEventListener('click', () => {
+      state.draftProfile = JSON.parse(JSON.stringify(state.profile));
+      state.profileOpen = !state.profileOpen;
+      state.cartOpen = false;
+      state.picker = null;
+      renderPopover();
+      renderOverlay();
+    });
+    document.getElementById('cartToggleBtn').addEventListener('click', () => {
+      state.cartOpen = !state.cartOpen;
+      state.detail = null; state.checkoutOpen = false; state.picker = null; state.profileOpen = false;
+      renderPopover();
+      renderAll();
+    });
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendChat(document.getElementById('chatInput').value);
+    });
+
+    // Live search bar
+    let sTimer = null;
+    const searchInput = document.getElementById('searchInput');
+    const searchDD = document.getElementById('searchDD');
+    const doSearch = async () => {
+      const r = await api('/api/ai/products?q=' + encodeURIComponent(searchInput.value.trim()) + '&limit=16');
+      searchDD.innerHTML = r.items.length ? r.items.map((it) => `<button type="button" class="search-item" data-pick-anchor="${it.id}">
+        <img src="${esc(it.imageUrl)}" alt="" />
+        <div class="search-item-info"><div class="search-item-name">${esc(it.name)}</div><div class="search-item-meta">${it.gender === 'M' ? 'Nam' : it.gender === 'F' ? 'Nữ' : 'Unisex'} · ${esc(it.categoryName)} · ${fmtVnd(it.basePrice)}</div></div>
+      </button>`).join('') : `<div style="padding:8px 12px;font-size:12px;color:#64748b;">Không tìm thấy sản phẩm.</div>`;
+      searchDD.classList.remove('hidden');
+    };
+    searchInput.addEventListener('focus', doSearch);
+    searchInput.addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(doSearch, 180); });
+
+    document.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-pinput]');
+      if (!inp) return;
+      const k = inp.getAttribute('data-pinput');
+      state.draftProfile[k] = inp.value ? Number(inp.value) : null;
+      const sz = estSize(state.draftProfile);
+      const pv = document.getElementById('sizePreview');
+      if (pv) {
+        pv.className = 'size-preview' + (sz ? ' has-size' : '');
+        pv.textContent = sz ? `Size quần áo gợi ý: ${sz.size} (tham khảo · kiểu Á) — ${sz.note}` : 'Nhập chiều cao hoặc cân nặng để xem size kiểu Á (không bắt buộc).';
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (!document.getElementById('searchWrap').contains(e.target)) searchDD.classList.add('hidden');
+      const ancBtn = e.target.closest('[data-pick-anchor]');
+      if (ancBtn) {
+        state.anchorId = Number(ancBtn.getAttribute('data-pick-anchor'));
+        state.anchorSize = ''; state.anchorColor = ''; state.outfitItems = []; state.turns = []; state.swappedIds = []; state.expandAll = false; state.detail = null; state.picker = null; state.checkoutOpen = false;
+        state.sessionId = 'web-' + Math.random().toString(36).slice(2, 10);
+        searchDD.classList.add('hidden');
+        await loadStarter();
+        return;
+      }
+      const pp = e.target.closest('[data-ppick]');
+      if (pp) {
+        const g = pp.getAttribute('data-ppick'), v = pp.getAttribute('data-pval');
+        if (g === 'styles') {
+          const cur = state.draftProfile.styles || [];
+          state.draftProfile.styles = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+        } else if (g === 'fit_pref' && state.draftProfile.fit_pref === v) {
+          state.draftProfile.fit_pref = '';
+        } else {
+          state.draftProfile[g] = v;
+        }
+        renderPopover();
+        return;
+      }
+      const dsel = e.target.closest('[data-dsel]');
+      if (dsel && state.detail && !dsel.disabled) {
+        state.detail[dsel.getAttribute('data-dsel') === 'size' ? '_selSize' : '_selColor'] = dsel.getAttribute('data-val');
+        renderOverlay();
+        return;
+      }
+      const pksel = e.target.closest('[data-pksel]');
+      if (pksel && state.picker && !pksel.disabled) {
+        state.picker[pksel.getAttribute('data-pksel')] = pksel.getAttribute('data-val');
+        renderOverlay();
+        return;
+      }
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-act');
+      const pid = Number(btn.getAttribute('data-pid') || '0');
+
+      if (act === 'close_profile') { state.profileOpen = false; renderPopover(); }
+      else if (act === 'save_profile') {
+        state.profile = JSON.parse(JSON.stringify(state.draftProfile));
+        saveJson(PROFILE_KEY, state.profile);
+        state.profileOpen = false; state.swappedIds = []; state.expandAll = false;
+        renderPopover();
+        const sz = estSize(state.profile);
+        toast(isProfEmpty(state.profile) ? 'Chưa có thông số — hệ thống gợi ý bình thường.' : `Đã lưu hồ sơ (${profBadge(state.profile)})${sz ? ' · Size ' + sz.size + ' kiểu Á' : ''}.`);
+        await loadStarter();
+      }
+      else if (act === 'clear_profile') {
+        state.profile = emptyProfile(); state.draftProfile = emptyProfile();
+        localStorage.removeItem(PROFILE_KEY);
+        state.profileOpen = false; state.swappedIds = [];
+        renderPopover();
+        toast('Đã xóa thông số cá nhân.');
+        await loadStarter();
+      }
+      else if (act === 'send_prompt') sendChat(btn.getAttribute('data-prompt'));
+      else if (act === 'expand_col') { state.expandAll = true; await loadStarter(); }
+      else if (act === 'collapse_col') { state.expandAll = false; await loadStarter(); }
+      else if (act === 'open_detail') {
+        const p = findProduct(pid);
+        if (!p) return;
+        state.detail = { ...p, _selSize: p.options?.default_size || '', _selColor: p.options?.default_color || '' };
+        state.picker = null; state.checkoutOpen = false; state.cartOpen = false; state.profileOpen = false;
+        renderPopover(); renderAll();
+        try {
+          const full = await api('/api/ai/product/' + pid);
+          state.detail = { ...p, ...full, _selSize: full.options?.default_size || '', _selColor: full.options?.default_color || '' };
+          renderOverlay();
+        } catch {}
+      }
+      else if (act === 'close_detail') { state.detail = null; renderAll(); }
+      else if (act === 'detail_cart' && state.detail) { addCart(state.detail, state.detail._selSize, state.detail._selColor); toast('Đã thêm vào giỏ hàng: ' + state.detail.name); }
+      else if (act === 'detail_outfit' && state.detail) { upsertOutfit(state.detail, state.detail._selSize, state.detail._selColor); toast('Đã thêm vào bộ đồ: ' + state.detail.name); renderAll(); }
+      else if (act === 'detail_order' && state.detail) { upsertOutfit(state.detail, state.detail._selSize, state.detail._selColor); state.detail = null; state.checkoutOpen = true; renderAll(); }
+      else if (act === 'open_picker') {
+        const p = findProduct(pid); if (!p) return;
+        const mode = btn.getAttribute('data-mode');
+        const ex = mode === 'outfit' ? state.outfitItems.find((x) => x.id === pid) : null;
+        state.picker = { mode, product: p, size: mode === 'anchor' ? (state.anchorSize || p.options?.default_size || '') : (ex?.size || p.options?.default_size || ''), color: mode === 'anchor' ? (state.anchorColor || p.options?.default_color || '') : (ex?.color || p.options?.default_color || '') };
+        state.detail = null; state.checkoutOpen = false; state.cartOpen = false; state.profileOpen = false;
+        renderPopover(); renderAll();
+      }
+      else if (act === 'close_picker') { state.picker = null; renderOverlay(); }
+      else if (act === 'confirm_picker' && state.picker) {
+        const pk = state.picker;
+        if (pk.mode === 'anchor') { state.anchorSize = pk.size; state.anchorColor = pk.color; toast('Đã cập nhật trang phục chính.'); }
+        else if (pk.mode === 'outfit') { upsertOutfit(pk.product, pk.size, pk.color); toast('Đã thêm vào bộ đồ: ' + pk.product.name); }
+        else { addCart(pk.product, pk.size, pk.color); toast('Đã thêm vào giỏ hàng: ' + pk.product.name); }
+        state.picker = null; renderAll();
+      }
+      else if (act === 'remove_outfit') { state.outfitItems.splice(Number(btn.getAttribute('data-idx')), 1); renderAll(); }
+      else if (act === 'checkout_outfit') { state.checkoutOpen = true; state.detail = null; state.cartOpen = false; state.picker = null; state.profileOpen = false; renderPopover(); renderAll(); }
+      else if (act === 'close_checkout') { state.checkoutOpen = false; renderAll(); }
+      else if (act === 'confirm_order') { state.checkoutOpen = false; toast('Đặt hàng thành công trọn bộ ' + ((state.anchor ? 1 : 0) + state.outfitItems.length) + ' món.'); renderAll(); }
+      else if (act === 'add_all_outfit') {
+        if (state.anchor) addCart(state.anchor, state.anchorSize, state.anchorColor);
+        state.outfitItems.forEach((it) => addCart(it, it.size, it.color));
+        state.cartOpen = true; state.detail = null; state.checkoutOpen = false;
+        toast('Đã thêm trọn bộ vào giỏ hàng.');
+        renderAll();
+      }
+      else if (act === 'close_cart') { state.cartOpen = false; renderOverlay(); }
+      else if (act === 'remove_cart') { state.cartItems = state.cartItems.filter((c) => c.key !== btn.getAttribute('data-key')); saveJson(CART_KEY, state.cartItems); renderAll(); }
+      else if (act === 'clear_cart') { state.cartItems = []; saveJson(CART_KEY, []); toast('Đã xóa giỏ hàng.'); renderAll(); }
+      else if (act === 'swap_pick') {
+        const tidx = Number(btn.getAttribute('data-tidx'));
+        const curIds = (tidx >= 0 ? (state.turns[tidx]?.picks || []) : state.starterPicks).map((x) => x.id);
+        const res = await api('/api/ai/swap', { anchorId: state.anchorId, oldProductId: pid, excludeIds: [...state.swappedIds, state.anchorId, pid, ...curIds], profile: state.profile, maxPrice: state.constraints.max_price || null });
+        if (!res.found || !res.item) { toast('Hiện đã hết mẫu thay thế tương đương cùng loại còn hàng.'); return; }
+        state.swappedIds.push(pid);
+        if (tidx >= 0) state.turns[tidx].picks = state.turns[tidx].picks.map((x) => x.id === pid ? res.item : x);
+        else state.starterPicks = state.starterPicks.map((x) => x.id === pid ? res.item : x);
+        toast('Đã đổi sang: ' + res.item.name);
+        renderChat();
+      }
+    });
+
+    (async () => {
+      renderPopover();
+      try { const st = await api('/api/ai/status'); setLevelDash(st.level2Online); } catch {}
+      await loadStarter();
+    })();
+  })();
+  </script>
+</body>
+</html>

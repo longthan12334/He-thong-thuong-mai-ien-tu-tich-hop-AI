@@ -84,6 +84,18 @@ def _extract_brand(name: str, collection: str | None) -> str:
     return name.split(" ", 1)[0].strip() if name else ""
 
 
+_SKU_GENDER_PAT = re.compile(r"(?:^|/)\d{6}([MFU])\d+")
+
+
+def detect_gender(sku: str = "", image_url: str = "") -> str:
+    """Xác định giới tính sản phẩm (M=Nam, F=Nữ, U=Unisex) từ mã SKU/ImageUrl SSENSE."""
+    for text in (sku or "", image_url or ""):
+        m = _SKU_GENDER_PAT.search(text)
+        if m:
+            return m.group(1)
+    return "U"
+
+
 @dataclass
 class CatalogItem:
     id: int
@@ -101,6 +113,8 @@ class CatalogItem:
     colors: list[str]
     sizes: list[str]
     search_tokens: set[str]
+    sku: str = ""
+    gender: str = "U"
 
 
 class CatalogToolbox:
@@ -160,7 +174,7 @@ class CatalogToolbox:
 
             prod_rows = conn.execute(
                 """
-                SELECT Id, Name, CategoryId, CollectionName, Description, Material,
+                SELECT Id, Name, CategoryId, Sku, CollectionName, Description, Material,
                        BasePrice, ImageUrl, Rating, StockQuantity, IsActive
                 FROM Products
                 WHERE IsActive = 1
@@ -187,6 +201,8 @@ class CatalogToolbox:
             for t in tokens:
                 df[t] = df.get(t, 0) + 1
 
+            sku = str(r["Sku"] or "").strip()
+            image_url = str(r["ImageUrl"] or "")
             item = CatalogItem(
                 id=pid,
                 name=name,
@@ -197,12 +213,14 @@ class CatalogToolbox:
                 description=desc,
                 material=material,
                 base_price=float(r["BasePrice"] or 0),
-                image_url=str(r["ImageUrl"] or ""),
+                image_url=image_url,
                 rating=float(r["Rating"] or 0),
                 stock_quantity=effective_stock,
                 colors=colors,
                 sizes=sizes,
                 search_tokens=tokens,
+                sku=sku,
+                gender=detect_gender(sku, image_url),
             )
             items.append(item)
             self._by_id[pid] = item
@@ -296,6 +314,7 @@ class CatalogToolbox:
             "stockQuantity": item.stock_quantity,
             "availableColors": item.colors,
             "availableSizes": item.sizes,
+            "gender": item.gender,
         }
 
     # ------------------------------------------------------------------
@@ -393,6 +412,7 @@ class CatalogToolbox:
             "categoryId": item.category_id,
             "categoryName": item.category_name,
             "collectionName": item.collection_name or None,
+            "gender": item.gender,
         }
 
     @staticmethod
@@ -408,6 +428,7 @@ class CatalogToolbox:
             "stockQuantity": item.stock_quantity,
             "colors": item.colors[:5],
             "sizes": item.sizes[:6],
+            "gender": item.gender,
         }
 
 

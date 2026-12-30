@@ -27,6 +27,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core.catalog_tools import CATEGORIES, CatalogItem, CatalogToolbox
+from core.style_profile import StyleProfile, compute_profile_score_boost, effective_gender
 from dense_bge_m3 import DenseBgeM3Searcher
 
 ENRICHED_PATH = ROOT_DIR / "data" / "catalog_enriched.jsonl"
@@ -167,6 +168,12 @@ class HybridCatalogRetriever:
         self._fts_conn = sqlite3.connect(":memory:", check_same_thread=False)
         self._build_lexical_indexes()
 
+    def _fit_tags(self, item: CatalogItem) -> list[str]:
+        enr = self.enriched.get(item.id)
+        if enr and isinstance(enr.get("fitTags"), list):
+            return [str(t) for t in enr["fitTags"]]
+        return []
+
     def _effective_category(self, item: CatalogItem) -> int:
         enr = self.enriched.get(item.id)
         if enr and enr.get("correctedCategoryId"):
@@ -277,6 +284,8 @@ class HybridCatalogRetriever:
         brand: Optional[str] = None,
         color: Optional[str] = None,
         size: Optional[str] = None,
+        gender: Optional[str] = None,
+        profile: Optional[StyleProfile] = None,
         in_stock_only: bool = True,
         limit: int = 10,
         exclude_ids: Optional[set[int]] = None,
@@ -284,6 +293,7 @@ class HybridCatalogRetriever:
         brand_norm = _strip(brand.lower().strip()) if brand else None
         color_norm = _strip(color.lower().strip()) if color else None
         size_norm = size.lower().strip() if size else None
+        gender_norm = effective_gender(profile, gender)
         excluded = set(exclude_category_ids or [])
 
         pool: list[CatalogItem] = []
@@ -292,6 +302,8 @@ class HybridCatalogRetriever:
             if exclude_ids and item.id in exclude_ids:
                 continue
             if in_stock_only and item.stock_quantity <= 0:
+                continue
+            if gender_norm in ("M", "F") and getattr(item, "gender", "U") not in (gender_norm, "U"):
                 continue
             if category_id is not None and eff_cat != category_id:
                 continue
@@ -348,6 +360,20 @@ class HybridCatalogRetriever:
                 if hits > 0:
                     rrf_scores[pid] += 0.03 * min(hits, 3)
 
+        # Hồ sơ cơ thể & phong cách (soft re-rank, KHÔNG ép cứng phụ kiện One Size)
+        if profile and not profile.is_empty():
+            for pid in list(rrf_scores.keys()):
+                item = self.tb._by_id[pid]
+                eff_cat = self._effective_category(item)
+                rrf_scores[pid] += compute_profile_score_boost(
+                    item_name=item.name,
+                    item_cat=eff_cat,
+                    item_fit_tags=self._fit_tags(item),
+                    item_sizes=item.sizes,
+                    profile=profile,
+                    fallback_gender=gender_norm,
+                )
+
         sorted_pids = sorted(
             rrf_scores.keys(),
             key=lambda pid: (-rrf_scores[pid], -self.tb._by_id[pid].rating, self.tb._by_id[pid].base_price),
@@ -370,12 +396,16 @@ class HybridCatalogRetriever:
         query: str,
         anchor_category_id: int,
         max_price: Optional[float] = None,
+        min_price: Optional[float] = None,
         color: Optional[str] = None,
         size: Optional[str] = None,
+        gender: Optional[str] = None,
+        profile: Optional[StyleProfile] = None,
         per_category: int = 4,
     ) -> list[dict[str, Any]]:
         picks: list[dict[str, Any]] = []
         seen_brands_per_cat: dict[int, set[str]] = {}
+        eff_g = effective_gender(profile, gender)
         for cid in sorted(CATEGORIES.keys()):
             if cid == anchor_category_id:
                 continue
@@ -383,8 +413,11 @@ class HybridCatalogRetriever:
                 query=query,
                 category_id=cid,
                 max_price=max_price,
+                min_price=min_price,
                 color=color,
                 size=size,
+                gender=eff_g,
+                profile=profile,
                 limit=per_category * 2,
             )
             cat_added = 0

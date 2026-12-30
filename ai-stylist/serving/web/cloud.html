@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kết nối AI Cloud — Aethelgard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-nav">
+    <a class="brand-link" href="/">
+      <span class="brand-mark">Æ</span>
+      <span class="brand-text">
+        <strong>Aethelgard</strong>
+        <span>AI Stylist Studio</span>
+      </span>
+    </a>
+    <nav class="nav-pills">
+      <a class="nav-pill" href="/">AI Stylist</a>
+      <a class="nav-pill active" href="/cloud">Kết nối Cloud</a>
+    </nav>
+  </header>
+
+  <main class="cloud-wrap">
+    <div class="cloud-card">
+      <div class="cloud-head">
+        <div>
+          <span class="eyebrow">Kết nối AI Cloud</span>
+          <h1 class="cloud-title">Khởi động AI nâng cao</h1>
+          <p class="cloud-sub">Dán link TryCloudflare từ Kaggle để bật <strong>Mức 2</strong> cho trang AI Stylist.</p>
+        </div>
+        <a href="/" class="pill-btn" style="text-decoration:none;white-space:nowrap;">Mở AI Stylist ↗</a>
+      </div>
+
+      <div id="statusBox" class="status-box">
+        <span class="status-dot"></span>
+        <div style="min-width:0;flex:1;">
+          <div id="statusTitle" class="status-title">Đang ở Mức 1 (Chế độ tiêu chuẩn)</div>
+          <div id="statusDesc" class="status-desc">Chưa nối Kaggle — gợi ý cơ bản và bộ sưu tập 3 tầng vẫn chạy bình thường.</div>
+        </div>
+      </div>
+
+      <form id="cloudForm">
+        <label class="prof-label" for="urlInput" style="font-size:12px;">Đường link TryCloudflare từ Kaggle</label>
+        <input id="urlInput" class="cloud-input" placeholder="https://xxx-xxx-xxx.trycloudflare.com" autocomplete="off" />
+
+        <button type="button" id="advToggle" class="adv-toggle">› Tùy chọn nâng cao (API Key &amp; Model)</button>
+        <div id="advBox" class="adv-box hidden">
+          <div>
+            <label class="prof-label" for="keyInput">API Key</label>
+            <input id="keyInput" class="prof-input" type="password" placeholder="Giữ trống nếu không đổi" />
+          </div>
+          <div>
+            <label class="prof-label" for="modelInput">Tên Model</label>
+            <input id="modelInput" class="prof-input" value="qwen2.5-14b-stylist" />
+          </div>
+        </div>
+
+        <div class="cloud-btns">
+          <button type="submit" id="connectBtn" class="btn-primary" style="flex:1;min-width:190px;padding:10px 18px;font-size:13.5px;">Kết nối &amp; Bật Mức 2</button>
+          <button type="button" id="checkBtn" class="btn-secondary" style="padding:10px 16px;">Kiểm tra lại</button>
+          <button type="button" id="pingBtn" class="btn-secondary" style="padding:10px 16px;">Thử GPU</button>
+        </div>
+      </form>
+
+      <div id="pingBox" class="ping-box hidden"></div>
+
+      <div class="cloud-guide">
+        <div class="guide-heading">3 bước bật nhanh trên Kaggle</div>
+        <div class="guide-step">
+          <span class="step-num">1</span>
+          <div style="min-width:0;flex:1;">
+            Mở Kaggle Notebook (chọn <strong>GPU T4 ×2</strong>, bật <strong>Internet</strong>) rồi chạy lệnh sau:
+            <div class="cmd-box">
+              <code id="cmdText">!export STYLIST_LLM_API_KEY="aethelgard-secret-2026" &amp;&amp; curl -fsSL https://raw.githubusercontent.com/ducmanh-jr/AI_styles/main/boot.sh | sh -s -- serve</code>
+              <button type="button" id="copyBtn" class="copy-btn">Copy</button>
+            </div>
+          </div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">2</span>
+          <span>Đợi 3–5 phút rồi copy đường link <strong>https://xxx.trycloudflare.com</strong> hiện ra ở cuối màn hình Kaggle.</span>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">3</span>
+          <span>Dán vào ô phía trên và bấm <strong>Kết nối &amp; Bật Mức 2</strong>. Khi demo xong, nhớ <strong>Stop</strong> Kaggle để tiết kiệm quota GPU.</span>
+        </div>
+      </div>
+
+      <div class="dash-wrap" style="margin-top:20px;">
+        <div id="levelDash" class="level-dash"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    const api = async (path, body) => {
+      const r = await fetch(path, body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    };
+    const renderStatus = (s) => {
+      const on = Boolean(s.level2Online);
+      document.getElementById('statusBox').className = 'status-box' + (on ? ' online' : '');
+      if (on) {
+        document.getElementById('statusTitle').textContent = 'Mức 2 đang hoạt động';
+        document.getElementById('statusDesc').textContent = `Kết nối mượt · Phản hồi ${s.healthMs ?? '—'} ms · ${s.model}`;
+      } else if (s.status === 'missing_model') {
+        document.getElementById('statusTitle').textContent = 'Đã thấy máy chủ nhưng sai Model';
+        document.getElementById('statusDesc').textContent = s.summary || 'Kiểm tra lại tên Model trong Tùy chọn nâng cao.';
+      } else if (s.status === 'offline') {
+        document.getElementById('statusTitle').textContent = 'Đang ở Mức 1 (Chế độ tiêu chuẩn)';
+        document.getElementById('statusDesc').textContent = 'Link chưa phản hồi (Kaggle có thể đang tắt) — Mức 1 vẫn chạy bình thường.';
+      } else {
+        document.getElementById('statusTitle').textContent = 'Đang ở Mức 1 (Chế độ tiêu chuẩn)';
+        document.getElementById('statusDesc').textContent = 'Chưa nối Kaggle — gợi ý cơ bản và bộ sưu tập 3 tầng vẫn chạy bình thường.';
+      }
+      document.getElementById('levelDash').className = 'level-dash' + (on ? ' is-online' : '');
+      if (s.baseUrl && !document.getElementById('urlInput').value) document.getElementById('urlInput').value = s.baseUrl;
+      if (s.model) document.getElementById('modelInput').value = s.model;
+    };
+    const showPing = (ok, text) => {
+      const b = document.getElementById('pingBox');
+      b.className = 'ping-box ' + (ok ? 'ok' : 'err');
+      b.textContent = text;
+    };
+
+    document.getElementById('advToggle').addEventListener('click', () => {
+      const box = document.getElementById('advBox');
+      const hidden = box.classList.toggle('hidden');
+      document.getElementById('advToggle').textContent = (hidden ? '› ' : '⌄ ') + 'Tùy chọn nâng cao (API Key & Model)';
+    });
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('cmdText').textContent);
+        const b = document.getElementById('copyBtn');
+        b.textContent = 'Đã copy';
+        setTimeout(() => { b.textContent = 'Copy'; }, 2000);
+      } catch {}
+    });
+    document.getElementById('cloudForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('connectBtn');
+      btn.disabled = true; btn.textContent = 'Đang kết nối...';
+      document.getElementById('pingBox').classList.add('hidden');
+      try {
+        const s = await api('/api/ai/cloud/config', {
+          baseUrl: document.getElementById('urlInput').value.trim(),
+          apiKey: document.getElementById('keyInput').value.trim() || undefined,
+          model: document.getElementById('modelInput').value.trim() || undefined,
+        });
+        renderStatus(s);
+        showPing(s.level2Online, s.level2Online ? 'Đã lưu link và bật Mức 2 thành công!' : 'Đã lưu link, nhưng chưa kết nối được tới Kaggle.');
+      } catch {
+        showPing(false, 'Không lưu được cấu hình.');
+      } finally { btn.disabled = false; btn.textContent = 'Kết nối & Bật Mức 2'; }
+    });
+    document.getElementById('checkBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('checkBtn');
+      btn.disabled = true;
+      btn.textContent = 'Đang kiểm tra...';
+      try {
+        const s = await api('/api/ai/cloud/check', {
+          baseUrl: document.getElementById('urlInput').value.trim(),
+          apiKey: document.getElementById('keyInput').value.trim() || undefined,
+          model: document.getElementById('modelInput').value.trim() || undefined,
+        });
+        renderStatus(s);
+        showPing(
+          Boolean(s.level2Online),
+          s.level2Online
+            ? `Kết nối ổn định · Phản hồi ${s.healthMs ?? '—'} ms.`
+            : (s.summary || 'Link chưa phản hồi — hệ thống vẫn chạy Mức 1 bình thường.')
+        );
+      } catch {
+        showPing(false, 'Không kiểm tra được trạng thái lúc này.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kiểm tra lại';
+      }
+    });
+    document.getElementById('pingBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('pingBtn');
+      btn.disabled = true; btn.textContent = 'Đang thử...';
+      try {
+        const r = await api('/api/ai/cloud/ping', {
+          baseUrl: document.getElementById('urlInput').value.trim(),
+          apiKey: document.getElementById('keyInput').value.trim() || undefined,
+          model: document.getElementById('modelInput').value.trim() || undefined,
+        });
+        showPing(r.ok, r.ok ? `GPU phản hồi mượt sau ${r.latency_ms} ms.` : (r.error || 'Chưa nhận được phản hồi từ GPU.'));
+      } catch { showPing(false, 'Không thể thử phản hồi GPU.'); }
+      finally { btn.disabled = false; btn.textContent = 'Thử GPU'; }
+    });
+
+    api('/api/ai/status?fresh=false').then(renderStatus).catch(() => {});
+  })();
+  </script>
+</body>
+</html>
