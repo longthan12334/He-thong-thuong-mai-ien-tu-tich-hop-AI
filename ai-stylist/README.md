@@ -8,6 +8,19 @@ AI Stylist Agent độc lập cho sàn thương mại điện tử thời trang 
 
 ---
 
+## Giao diện thực tế (AI Stylist Studio)
+
+### 1. Giao diện khởi đầu & Bộ sưu tập gợi ý cùng nhà mốt
+![Giao diện khởi đầu AI Stylist Studio và bộ sưu tập gợi ý cùng nhà mốt Givenchy](docs/images/ai_stylist_starter_collection.jpg)
+
+### 2. Chọn phiên bản màu/size & Hoàn thiện bộ đồ
+![Chọn phiên bản màu sắc và kích cỡ trước khi thêm vào bộ đồ](docs/images/ai_stylist_variant_picker.jpg)
+
+### 3. Hội thoại tư vấn theo dịp mặc & gợi ý tinh chỉnh
+![Hội thoại tư vấn phối đồ theo dịp mặc dự tiệc cưới ngoài trời](docs/images/ai_stylist_occasion_chat.jpg)
+
+---
+
 ## Cấu trúc dự án
 
 ```text
@@ -17,7 +30,10 @@ ai-stylist/
 ├── README.md
 ├── core/                        # Tầng nền tảng dùng chung
 │   ├── __init__.py
-│   └── catalog_tools.py         # Adapter SQLite read-only, schema dữ liệu & tool definitions
+│   ├── catalog_tools.py         # Adapter SQLite read-only, schema dữ liệu & tool definitions
+│   ├── collection_matcher.py    # Ghép bộ sưu tập 3 tầng (cùng mẫu, cùng hãng, hài hòa) & đổi món
+│   ├── style_profile.py         # Hồ sơ cơ thể tùy chọn & ước lượng size châu Á (S/M/L/XL)
+│   └── variants.py              # Đọc biến thể Size/Màu/Tồn kho thật từ ProductVariants
 ├── retrieval/                   # Tầng truy xuất thông tin (Hybrid RAG)
 │   ├── __init__.py
 │   ├── dense_bge_m3.py          # Dense semantic retriever (BAAI/bge-m3)
@@ -35,8 +51,13 @@ ai-stylist/
 ├── training/                    # Huấn luyện QLoRA/rsLoRA 2 giai đoạn
 │   ├── __init__.py
 │   └── train_14b_t4x2.py        # Stage 1 SFT (assistant-only loss) -> Stage 2 DPO/RPO
-├── serving/                     # Điều phối Kaggle, phục vụ vLLM & sao lưu
+├── serving/                     # Điều phối Kaggle, phục vụ vLLM, API cục bộ & sao lưu
 │   ├── __init__.py
+│   ├── .env.example             # Mẫu cấu hình URL Kaggle + API Key
+│   ├── requirements.txt         # Phụ thuộc nhẹ cho máy cục bộ (FastAPI, Uvicorn, dotenv)
+│   ├── cloud_bridge.py          # Kiểm tra sống/chết 3 tầng TryCloudflare + đọc/ghi serving/.env
+│   ├── stylist_api.py           # FastAPI sidecar (port 8000) phục vụ API & 2 trang ẩn (/ & /cloud)
+│   ├── web/                     # Web AI độc lập 2 trang (index.html, cloud.html, styles.css)
 │   ├── kaggle_master_pipeline.py # Orchestrator cho build-bge, distill, train, backup, eval, serve
 │   └── upload_github_release.py  # Tải lên / khôi phục artifact trên GitHub Release
 ├── eval/                        # Đánh giá chuẩn & báo cáo thực nghiệm
@@ -53,8 +74,9 @@ ai-stylist/
 │   ├── aethelgard_stylist_kaggle_t4x2.ipynb  # Notebook mẫu hướng dẫn
 │   └── runs/                                 # Nhật ký các phiên chạy thực tế (đã ẩn secret)
 │       └── kaggle_run_2026-12-29_dpo_serve_eval.ipynb
-├── docs/                        # Tài liệu thiết kế & kế hoạch kỹ thuật
-│   └── KE_HOACH_AI_STYLIST_AGENT.md
+├── docs/                        # Tài liệu thiết kế, kế hoạch & ảnh giao diện
+│   ├── KE_HOACH_AI_STYLIST_AGENT.md
+│   └── images/                  # Ảnh chụp giao diện thực tế nhúng trong README
 ├── legacy/                      # Script v1 cũ (lưu đối chiếu lịch sử)
 │   ├── README.md
 │   ├── build_dataset.py
@@ -93,3 +115,11 @@ ai-stylist/
 ```bash
 !export STYLIST_LLM_API_KEY="your-secret-key" && curl -fsSL https://raw.githubusercontent.com/ducmanh-jr/AI_styles/main/boot.sh | sh -s -- serve
 ```
+
+### 5. Chạy AI Stylist API & trang kết nối Cloud ẩn trên máy cá nhân
+```bash
+pip install -r serving/requirements.txt
+python serving/stylist_api.py --host 127.0.0.1 --port 8000
+```
+- **API & Web AI độc lập:** `http://localhost:8000/` (đồng thời được nhúng vào trang chi tiết sản phẩm của web chính `frontend/`).
+- **Trang kết nối Cloud (ẩn riêng):** `http://localhost:8000/cloud` — dán link `https://...trycloudflare.com` để lưu vào `serving/.env` và bật Mức 2.

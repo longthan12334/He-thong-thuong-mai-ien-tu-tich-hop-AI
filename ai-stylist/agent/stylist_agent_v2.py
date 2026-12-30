@@ -28,7 +28,13 @@ if str(ROOT_DIR / "eval") not in sys.path:
 if str(ROOT_DIR / "retrieval") not in sys.path:
     sys.path.insert(0, str(ROOT_DIR / "retrieval"))
 
-from core.catalog_tools import CatalogToolbox, TOOL_SCHEMAS
+from core.catalog_tools import CATEGORIES, CatalogToolbox, TOOL_SCHEMAS
+from core.style_profile import (
+    StyleProfile,
+    effective_gender,
+    format_profile_advice_hint,
+    profile_prompt_context,
+)
 from hybrid_rrf import HybridCatalogRetriever
 from prose_quality import evaluate_prose
 
@@ -90,6 +96,44 @@ def sanitize_untrusted_text(text: str, max_len: int = 300) -> str:
     cleaned = re.sub(r"```.*?```", "", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned[:max_len]
+
+
+MAINTENANCE_MESSAGE = "Hệ thống đang bảo trì, vui lòng quay lại sau."
+
+_COMPLEX_QUESTION_PAT = re.compile(
+    r"(so\s+sánh|nên\s+chọn\s+.+\s+hay|tại\s+sao|vì\s+sao|mặc\s+kiểu\s+nào|"
+    r"vai\s+(?:hơi\s+)?rộng|vai\s+ngang|bắp\s+tay|bụng\s+to|bụng\s+dưới|đùi\s+to|cổ\s+ngắn|chân\s+ngắn|"
+    r"đỡ\s+thô|đỡ\s+béo|che\s+khuyết\s+điểm|khuyết\s+điểm|"
+    r"ra\s+mắt|đà\s+lạt|hà\s+nội|sài\s+gòn|trời\s+lạnh|nắng\s+nóng|mưa\s+phùn)",
+    re.IGNORECASE,
+)
+
+_SIMPLE_SHOP_PAT = re.compile(
+    r"(phối\s+đồ|gợi\s+ý|tìm\s+|thêm\s+|set\s+đồ|bộ\s+đồ|mẫu\s+tương\s+đương|"
+    r"tối\s+giản|thanh\s+lịch|năng\s+động|sang\s+trọng|"
+    r"giày|dép|sneaker|boot|túi|balo|clutch|kính|phụ\s+kiện|thắt\s+lưng|khăn|mũ|"
+    r"trang\s+sức|khuyên\s+tai|nhẫn|vòng|dây\s+chuyền|áo|quần|váy|blazer|sơ\s+mi)",
+    re.IGNORECASE,
+)
+
+
+def _can_level1_answer(
+    clean_query: str,
+    constraints: dict[str, Any],
+    turn_type: str,
+) -> bool:
+    """Xác định câu hỏi có nằm trong phạm vi luật cứng của Mức 1 không."""
+    low = (clean_query or "").lower().strip()
+    if not low:
+        return True
+    # Câu hỏi khó (so sánh, khuyết điểm dáng người, thời tiết/ngữ cảnh phức tạp) -> nhường Mức 2
+    if _COMPLEX_QUESTION_PAT.search(low):
+        return False
+    if turn_type in ("check_stock", "intent_switch", "refine", "ambiguous"):
+        return True
+    if constraints:
+        return True
+    return bool(_SIMPLE_SHOP_PAT.search(low))
 
 
 def extract_constraints(text: str) -> dict[str, Any]:
@@ -210,7 +254,13 @@ class StylistAgentV2:
         with urllib.request.urlopen(req, timeout=45) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def _execute_tool(self, name: str, args: dict[str, Any]) -> Any:
+    def _execute_tool(
+        self,
+        name: str,
+        args: dict[str, Any],
+        anchor_gender: Optional[str] = None,
+        profile: Optional[StyleProfile] = None,
+    ) -> Any:
         if name == "search_catalog":
             return self.retriever.search(
                 query=sanitize_untrusted_text(str(args.get("query", "")), 120),
@@ -221,6 +271,8 @@ class StylistAgentV2:
                 brand=args.get("brand"),
                 color=args.get("color"),
                 size=args.get("size"),
+                gender=effective_gender(profile, anchor_gender),
+                profile=profile,
                 limit=int(args.get("limit", 6) or 6),
             )
         if name == "get_product_detail":
@@ -241,9 +293,25 @@ class StylistAgentV2:
             )
         return {"error": f"Unknown tool: {name}"}
 
-    def chat(self, session_id: str, user_query: str, product_id: Optional[int] = None) -> AgentV2Result:
+    def chat(
+        self,
+        session_id: str,
+        user_query: str,
+        product_id: Optional[int] = None,
+        profile: Optional[StyleProfile] = None,
+    ) -> AgentV2Result:
         state = self._sessions.setdefault(session_id, SessionState())
         clean_query = sanitize_untrusted_text(user_query, max_len=350)
+        if (user_query or "").strip() and not clean_query:
+            return AgentV2Result(
+                recommendation=MAINTENANCE_MESSAGE,
+                is_fallback=True,
+                recommended_products=[],
+                path_used="guard",
+                turn_type="maintenance",
+                constraints=dict(state.constraints),
+                tool_trace=[{"guard": "injection_stripped_empty"}],
+            )
         turn_type = classify_turn(clean_query, has_history=bool(state.messages))
         new_c = extract_constraints(clean_query)
 
@@ -259,30 +327,57 @@ class StylistAgentV2:
             state.constraints.update(new_c)
 
         anchor = self.tb.get_product_detail(product_id) if product_id else None
-        anchor_cat = anchor["categoryId"] if anchor else 0
+        anchor_item = self.tb._by_id.get(product_id) if product_id else None
+        anchor_cat = self.retriever._effective_category(anchor_item) if anchor_item else 0
+        if anchor and anchor_cat:
+            anchor["categoryId"] = anchor_cat
+            anchor["categoryName"] = CATEGORIES.get(anchor_cat, anchor.get("categoryName"))
+        anchor_gender = anchor.get("gender") if anchor else None
+        target_gender = effective_gender(profile, anchor_gender)
         tool_trace: list[dict[str, Any]] = []
+
+        # Gộp hồ sơ tùy chọn vào constraints gửi model/fallback (KHÔNG ghi đè ràng buộc khách vừa gõ trực tiếp)
+        eff_max_price = state.constraints.get("max_price")
+        if eff_max_price is None and profile is not None:
+            eff_max_price = profile.max_price()
+        eff_min_price = profile.min_price() if (profile is not None and eff_max_price is None) else None
+
+        prompt_constraints = dict(state.constraints)
+        prof_ctx = profile_prompt_context(profile, fallback_gender=target_gender)
+        for k, v in prof_ctx.items():
+            prompt_constraints.setdefault(k, v)
 
         use_fast_path = turn_type == "new_outfit"
         path_name = "fast_path" if use_fast_path else "tool_path"
 
-        # Pre-fetch ứng viên đa dạng bằng Hybrid RRF
-        effective_query = f"{clean_query} {state.constraints.get('occasion', '')}".strip()
+        # Pre-fetch ứng viên đa dạng, ĐÚNG GIỚI TÍNH & ưu tiên phom/phong cách bằng Hybrid RRF
+        style_terms = " ".join(prof_ctx.get("styles", [])) if prof_ctx else ""
+        effective_query = f"{clean_query} {state.constraints.get('occasion', '')} {style_terms}".strip()
         candidates = self.retriever.search_complementary_fast_path(
             query=effective_query,
             anchor_category_id=anchor_cat,
-            max_price=state.constraints.get("max_price"),
+            max_price=eff_max_price,
+            min_price=eff_min_price,
             color=state.constraints.get("color"),
             size=state.constraints.get("size") if turn_type == "check_stock" else None,
+            gender=target_gender,
+            profile=profile,
             per_category=4,
         )
-        tool_trace.append({"tool": "hybrid_rrf_prefetch", "count": len(candidates), "constraints": dict(state.constraints)})
+        tool_trace.append({"tool": "hybrid_rrf_prefetch", "count": len(candidates), "constraints": prompt_constraints})
 
         if self.base_url:
-            res = self._run_llm_path(state, clean_query, anchor, candidates, use_fast_path, turn_type, tool_trace)
+            res = self._run_llm_path(
+                state, clean_query, anchor, candidates, use_fast_path, turn_type, tool_trace,
+                profile=profile, prompt_constraints=prompt_constraints, eff_max_price=eff_max_price,
+            )
             if res is not None:
                 return res
 
-        return self._grounded_fallback(state, clean_query, anchor, candidates, path_name, turn_type, tool_trace)
+        return self._grounded_fallback(
+            state, clean_query, anchor, candidates, path_name, turn_type, tool_trace,
+            profile=profile, eff_max_price=eff_max_price, target_gender=target_gender,
+        )
 
     def _run_llm_path(
         self,
@@ -293,11 +388,14 @@ class StylistAgentV2:
         use_fast_path: bool,
         turn_type: str,
         tool_trace: list[dict[str, Any]],
+        profile: Optional[StyleProfile] = None,
+        prompt_constraints: Optional[dict[str, Any]] = None,
+        eff_max_price: Optional[float] = None,
     ) -> Optional[AgentV2Result]:
         user_content = build_user_turn(
             clean_query,
             anchor=anchor,
-            constraints=state.constraints,
+            constraints=prompt_constraints if prompt_constraints is not None else state.constraints,
             candidates=candidates if use_fast_path else None,
         )
         messages: list[dict[str, Any]] = [
@@ -331,7 +429,12 @@ class StylistAgentV2:
                     if not isinstance(parsed_args, dict):
                         parsed_args = {}
                     try:
-                        out = self._execute_tool(fn_name, parsed_args)
+                        out = self._execute_tool(
+                            fn_name,
+                            parsed_args,
+                            anchor_gender=anchor.get("gender") if anchor else None,
+                            profile=profile,
+                        )
                     except (KeyError, ValueError, TypeError) as exc:
                         out = {"error": f"Tham số tool không hợp lệ: {exc}"}
                     tool_trace.append({"tool": fn_name, "args": parsed_args})
@@ -347,9 +450,26 @@ class StylistAgentV2:
 
             raw = (msg.get("content") or "").strip()
             advice, ids = self._parse_json(raw)
-            valid_products = self._guardrail_picks(ids, anchor["id"] if anchor else None, state.constraints.get("max_price"))
+            eff_g = effective_gender(profile, anchor.get("gender") if anchor else None)
+            valid_products = self._guardrail_picks(
+                ids,
+                anchor["id"] if anchor else None,
+                eff_max_price if eff_max_price is not None else state.constraints.get("max_price"),
+                anchor_gender=eff_g,
+            )
             prose = evaluate_prose(advice)
             if advice and prose["ok"]:
+                kept_ids = {int(p["id"]) for p in valid_products}
+                dropped_ids = [int(x) for x in ids if int(x) not in kept_ids]
+                if dropped_ids:
+                    tool_trace.append({"guardrail_dropped": dropped_ids})
+                    if not valid_products:
+                        # Toàn bộ ID model gợi ý đều bị lọc (sai giới tính/hết hàng/vượt ngân sách) -> rơi về fallback khớp dữ liệu thật
+                        return None
+                    kept_names = ", ".join(p["name"] for p in valid_products)
+                    advice = f"{advice} (Mình đã lọc lại các món phù hợp và còn sẵn hàng gồm: {kept_names}.)"
+                if "size " not in advice.lower():
+                    advice = advice + format_profile_advice_hint(profile, valid_products, fallback_gender=eff_g)
                 state.last_recommended_ids = [p["id"] for p in valid_products]
                 state.messages.append({"role": "user", "content": user_content})
                 state.messages.append({"role": "assistant", "content": raw})
@@ -369,21 +489,29 @@ class StylistAgentV2:
         ids: list[int],
         anchor_id: Optional[int],
         max_price: Optional[float],
+        anchor_gender: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         seen: set[int] = set()
         if anchor_id is not None:
             seen.add(anchor_id)
+        gender_norm = anchor_gender.upper().strip() if anchor_gender else None
         out: list[dict[str, Any]] = []
         for pid in ids:
             if pid in seen:
                 continue
+            item = self.tb._by_id.get(pid)
             d = self.tb.get_product_detail(pid)
-            if not d or d["stockQuantity"] <= 0:
+            if not item or not d or d["stockQuantity"] <= 0:
+                continue
+            if gender_norm in ("M", "F") and getattr(item, "gender", "U") not in (gender_norm, "U"):
                 continue
             if max_price is not None and d["basePrice"] > max_price:
                 continue
             dto = self.tb.to_recommended_dto(pid)
             if dto:
+                eff_cat = self.retriever._effective_category(item)
+                dto["categoryId"] = eff_cat
+                dto["categoryName"] = CATEGORIES.get(eff_cat, dto.get("categoryName"))
                 seen.add(pid)
                 out.append(dto)
             if len(out) >= 3:
@@ -418,20 +546,50 @@ class StylistAgentV2:
         path_name: str,
         turn_type: str,
         tool_trace: list[dict[str, Any]],
+        profile: Optional[StyleProfile] = None,
+        eff_max_price: Optional[float] = None,
+        target_gender: Optional[str] = None,
     ) -> AgentV2Result:
-        used_cats: set[int] = {anchor["categoryId"]} if anchor else set()
+        # Mức 1 không giả vờ trả lời câu hỏi khó/mở -> báo bảo trì trung thực
+        turn_c = extract_constraints(clean_query)
+        if not _can_level1_answer(clean_query, turn_c, turn_type):
+            tool_trace.append({"level1_status": "out_of_scope_maintenance"})
+            return AgentV2Result(
+                recommendation=MAINTENANCE_MESSAGE,
+                is_fallback=True,
+                recommended_products=[],
+                path_used=path_name,
+                turn_type="maintenance",
+                constraints=dict(state.constraints),
+                tool_trace=tool_trace,
+            )
+
+        anchor_eff_cat = anchor["categoryId"] if anchor else None
+        used_cats: set[int] = {anchor_eff_cat} if anchor_eff_cat else set()
         picks: list[dict[str, Any]] = []
-        max_p = state.constraints.get("max_price")
+        max_p = eff_max_price if eff_max_price is not None else state.constraints.get("max_price")
+        is_total_budget = bool(
+            max_p is not None and re.search(r"tổng\s*(?:set|bộ|cả\s*bộ|đơn)|cả\s*(?:set|bộ)\s*dưới", clean_query, re.I)
+        )
+        running_total = 0.0
 
         for c in candidates:
             if c["categoryId"] in used_cats:
                 continue
-            if max_p is not None and c["basePrice"] > max_p:
-                continue
+            c_price = float(c["basePrice"])
+            if max_p is not None:
+                if is_total_budget and (running_total + c_price > max_p):
+                    continue
+                if not is_total_budget and c_price > max_p:
+                    continue
             dto = self.tb.to_recommended_dto(c["id"])
             if dto:
+                # Giữ đúng danh mục đã hiệu chỉnh (tránh giày ballerina/monkstrap bị gắn nhãn Phụ kiện)
+                dto["categoryId"] = c["categoryId"]
+                dto["categoryName"] = c.get("categoryName") or dto.get("categoryName")
                 used_cats.add(c["categoryId"])
                 picks.append(dto)
+                running_total += c_price
             if len(picks) >= 3:
                 break
 
@@ -455,6 +613,7 @@ class StylistAgentV2:
         elif picks:
             names = ", ".join(p["name"] for p in picks)
             advice = f"Để tổng thể thêm hài hòa và sang trọng, bạn có thể phối cùng {names} hiện đang còn sẵn hàng trong kho Aethelgard Mall."
+            advice += format_profile_advice_hint(profile, picks, fallback_gender=target_gender)
         else:
             advice = "Hiện kho chưa có sản phẩm khớp chính xác trong tầm giá hoặc bộ lọc này. Bạn có muốn nới nhẹ ngân sách để mình tìm phương án gần nhất không?"
 
