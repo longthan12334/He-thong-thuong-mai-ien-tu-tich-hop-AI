@@ -64,20 +64,33 @@ class SmokeCheckTests(unittest.TestCase):
 
 
     @patch.object(smoke, 'wait_for')
-    def test_custom_ports_reach_both_services(self, wait_for):
-        wait_for.side_effect = [True, True, True]
+    def test_custom_ports_reach_all_services(self, wait_for):
+        wait_for.side_effect = [True, True, True, True]
         self.assertEqual(smoke.main(['--backend-port', '15000', '--frontend-port', '13001']), 0)
-        self.assertEqual([call.args[1] for call in wait_for.call_args_list], [15000, 13001, 13001])
-        self.assertEqual(wait_for.call_args_list[-1].args[2], "/login")
+        self.assertEqual([call.args[1] for call in wait_for.call_args_list], [15000, 13001, 13001, 13001])
+        self.assertEqual(wait_for.call_args_list[-1].args[2], "/stylist-api/health")
+        self.assertTrue(wait_for.call_args_list[-1].kwargs["require_stylist"])
 
     @patch.object(smoke, 'wait_for')
     def test_main_reports_either_service_failure(self, wait_for):
-        for results, expected_attempts in [([False], 1), ([True, False], 2), ([True, True, False], 3)]:
+        for results, expected_attempts in [([False], 1), ([True, False], 2), ([True, True, False], 3), ([True, True, True, False], 4)]:
             with self.subTest(results=results):
                 wait_for.reset_mock()
                 wait_for.side_effect = results
                 self.assertEqual(smoke.main([]), 1)
                 self.assertEqual(wait_for.call_count, expected_attempts)
+
+    @patch.object(smoke.http.client, 'HTTPConnection')
+    def test_stylist_readiness_contract(self, connect):
+        for payload, expected in [(b'{"status":"ok","catalogCount":3,"inStockCount":2}', None),
+                                  (b'{"status":"ok","catalogCount":0,"inStockCount":0}', 'expected ready AI catalog'),
+                                  (b'{"status":"ok","catalogCount":true,"inStockCount":1}', 'expected ready AI catalog'),
+                                  (b'{"status":"error","catalogCount":3,"inStockCount":2}', 'expected ready AI catalog')]:
+            with self.subTest(payload=payload):
+                response = io.BytesIO(payload)
+                response.status = 200
+                connect.return_value.getresponse.return_value = response
+                self.assertEqual(smoke.check(3001, '/stylist-api/health', require_stylist=True), expected)
 
     def test_invalid_port_is_rejected(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_info:

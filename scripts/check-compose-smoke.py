@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def check(port, path, *, require_products=False):
+def check(port, path, *, require_products=False, require_stylist=False):
     connection = http.client.HTTPConnection("localhost", port, timeout=3)
     try:
         connection.request("GET", path)
@@ -19,6 +19,12 @@ def check(port, path, *, require_products=False):
             total = payload.get("totalCount") if isinstance(payload, dict) else None
             if type(total) is not int or total <= 0:
                 return "expected a positive integer totalCount"
+        if require_stylist:
+            payload = json.load(response)
+            if (not isinstance(payload, dict) or payload.get("status") != "ok"
+                    or type(payload.get("catalogCount")) is not int or payload["catalogCount"] <= 0
+                    or type(payload.get("inStockCount")) is not int or payload["inStockCount"] <= 0):
+                return "expected ready AI catalog"
         return None
     except (OSError, http.client.HTTPException, ValueError) as error:
         return str(error) or type(error).__name__
@@ -26,9 +32,9 @@ def check(port, path, *, require_products=False):
         connection.close()
 
 
-def wait_for(name, port, path, *, require_products=False):
+def wait_for(name, port, path, *, require_products=False, require_stylist=False):
     for attempt in range(1, 31):
-        error = check(port, path, require_products=require_products)
+        error = check(port, path, require_products=require_products, require_stylist=require_stylist)
         if error is None:
             print(f"{name} is ready", flush=True)
             return True
@@ -50,7 +56,10 @@ def main(argv=None):
     )
     frontend_ready = backend_ready and wait_for('Frontend', args.frontend_port, '/')
     login_ready = frontend_ready and wait_for('Frontend login', args.frontend_port, '/login')
-    return 0 if login_ready else 1
+    stylist_ready = login_ready and wait_for(
+        'AI Stylist through frontend proxy', args.frontend_port, '/stylist-api/health', require_stylist=True
+    )
+    return 0 if stylist_ready else 1
 
 
 if __name__ == '__main__':

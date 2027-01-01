@@ -82,6 +82,8 @@ Hệ thống E-Commerce thời trang cao cấp hoàn chỉnh với kiến trúc 
 ## 🚀 3. Hướng Dẫn Khởi Động Nhanh (Quickstart)
 
 ### Cách 0: Khởi chạy siêu tốc bằng Docker (Khuyên dùng - Không cần cài đặt SDK)
+
+Docker Compose chạy Backend, Frontend và FastAPI AI Stylist. Xem [Docker & CI/CD của AI Stylist](ai-stylist/docs/DOCKER_CI_CD.md) để cấu hình cloud tùy chọn và chạy kiểm thử.
 Nếu máy bạn đã có **Docker Desktop**:
 * **Trên Windows**: Nhấp đúp chuột vào tệp: **[`docker-start.cmd`](docker-start.cmd)**
 * **Trên macOS / Linux**: Chạy một lệnh duy nhất:

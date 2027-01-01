@@ -8,6 +8,7 @@ Chạy mặc định tại: http://localhost:8000
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import threading
 import time
@@ -109,9 +110,26 @@ def _sanitize_status(cfg: dict[str, str], res: dict[str, Any]) -> dict[str, Any]
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 app = FastAPI(title="Aethelgard AI Stylist", version="2.0.0")
+ADMIN_ENABLED = os.getenv("STYLIST_ADMIN_ENABLED", "true").lower() == "true"
+CORS_ORIGINS = [origin.strip() for origin in os.getenv(
+    "STYLIST_CORS_ORIGINS", "http://localhost:3001,http://127.0.0.1:3001"
+).split(",") if origin.strip()]
+
+
+def require_cloud_admin() -> None:
+    if not ADMIN_ENABLED:
+        raise HTTPException(status_code=404, detail="Cloud administration is disabled")
+
+
+@app.get("/health")
+def health():
+    # Readiness is independent of the optional remote LLM and does not call it.
+    if not in_stock_items:
+        raise HTTPException(status_code=503, detail="Catalog not ready")
+    return {"status": "ok", "catalogCount": len(tb._items), "inStockCount": len(in_stock_items)}
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -127,6 +145,7 @@ def page_ai_stylist():
 
 @app.get("/cloud", include_in_schema=False)
 def page_ai_cloud():
+    require_cloud_admin()
     return FileResponse(str(WEB_DIR / "cloud.html"))
 
 
@@ -168,11 +187,16 @@ def api_status(fresh: bool = Query(default=False)):
         res = check_connection(cfg["base_url"], cfg["api_key"], cfg["model"], timeout=4.0)
     else:
         res = check_connection_cached(cfg["base_url"], cfg["api_key"], cfg["model"], timeout=2.5, ttl_seconds=30.0)
+    if not ADMIN_ENABLED:
+        online = res["status"] == "online"
+        return {"level2Online": online, "status": res["status"],
+                "summary": "LLM online" if online else "Local fallback"}
     return _sanitize_status(cfg, res)
 
 
 @app.post("/api/ai/cloud/config")
 def api_cloud_config(req: CloudConfigRequest):
+    require_cloud_admin()
     cur = load_env_config(DEFAULT_ENV_PATH)
     new_key = (req.apiKey or "").strip() or cur.get("api_key") or DEFAULT_API_KEY
     new_model = (req.model or "").strip() or cur.get("model") or DEFAULT_MODEL
@@ -183,6 +207,7 @@ def api_cloud_config(req: CloudConfigRequest):
 
 @app.post("/api/ai/cloud/check")
 def api_cloud_check(req: CloudConfigRequest):
+    require_cloud_admin()
     cur = load_env_config(DEFAULT_ENV_PATH)
     url = (req.baseUrl or "").strip() or cur.get("base_url") or ""
     key = (req.apiKey or "").strip() or cur.get("api_key") or DEFAULT_API_KEY
@@ -195,6 +220,7 @@ def api_cloud_check(req: CloudConfigRequest):
 
 @app.post("/api/ai/cloud/ping")
 def api_cloud_ping(req: CloudConfigRequest):
+    require_cloud_admin()
     cur = load_env_config(DEFAULT_ENV_PATH)
     url = (req.baseUrl or "").strip() or cur.get("base_url") or ""
     key = (req.apiKey or "").strip() or cur.get("api_key") or DEFAULT_API_KEY

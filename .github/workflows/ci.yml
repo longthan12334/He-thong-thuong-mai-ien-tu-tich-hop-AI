@@ -104,11 +104,34 @@ jobs:
           NODE_ENV: production
 
   # ========================================================
-  # Job 3: Đóng gói và Smoke Test toàn bộ hệ thống Docker
+  # Job 3: Offline Python AI contract tests (no model download or cloud token)
+  # ========================================================
+  ai-stylist-ci:
+    name: AI Stylist CI (Python & FastAPI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            ai-stylist/serving/requirements.txt
+            ai-stylist/serving/requirements-test.txt
+      - name: Install CPU runtime and test dependencies
+        run: python -m pip install -r ai-stylist/serving/requirements-test.txt
+      - name: Check Python syntax
+        run: python -m compileall -q ai-stylist
+      - name: Run offline AI API and guardrail tests
+        run: python -m unittest discover -s ai-stylist/tests -v
+
+  # ========================================================
+  # Job 4: Đóng gói và Smoke Test toàn bộ hệ thống Docker
   # ========================================================
   docker-smoke-test:
     name: Docker Compose Smoke Test
-    needs: [backend-ci, frontend-ci]
+    needs: [backend-ci, frontend-ci, ai-stylist-ci]
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -127,10 +150,10 @@ jobs:
 
       - name: 🐳 Đóng gói & Khởi chạy Docker Compose
         run: |
-          docker compose up --build --wait --wait-timeout 120
+          docker compose up --build --wait --wait-timeout 180
           docker compose ps
 
-      - name: Check backend and frontend readiness
+      - name: Check backend, frontend and AI Stylist proxy readiness
         run: python3 scripts/check-compose-smoke.py
 
       - name: 📋 Ghi log toàn bộ Container nếu có lỗi

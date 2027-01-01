@@ -37,7 +37,30 @@ services:
       start_period: 25s
 
   # ========================================================
-  # 2. Frontend Web App (Next.js 16)
+  # 2. AI Stylist (FastAPI / Python, catalog shared read-only)
+  # ========================================================
+  ai-stylist:
+    build:
+      context: ./ai-stylist
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      FASHION_MALL_DB_PATH: /app/data/fashion_mall.db
+      STYLIST_ADMIN_ENABLED: "false"
+      STYLIST_CORS_ORIGINS: ""
+      STYLIST_LLM_BASE_URL: ${STYLIST_LLM_BASE_URL:-}
+      STYLIST_LLM_API_KEY: ${STYLIST_LLM_API_KEY:-}
+      STYLIST_LLM_MODEL: ${STYLIST_LLM_MODEL:-qwen2.5-14b-stylist}
+    volumes:
+      - sqlite_data:/app/data:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - aethelgard-network
+
+  # ========================================================
+  # 3. Frontend Web App (Next.js)
   # ========================================================
   frontend:
     build:
@@ -45,6 +68,8 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000/api}
+        NEXT_PUBLIC_AI_STYLIST_URL: /stylist-api
+        STYLIST_INTERNAL_URL: http://ai-stylist:8000
     container_name: aethelgard-frontend
     restart: unless-stopped
     ports:
@@ -61,6 +86,8 @@ services:
       start_period: 15s
     depends_on:
       backend:
+        condition: service_healthy
+      ai-stylist:
         condition: service_healthy
     networks:
       - aethelgard-network
